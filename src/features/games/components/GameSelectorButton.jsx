@@ -21,7 +21,7 @@ export const GameSelectorButton = ({ game, active = false, onClick, compact = fa
         color: '#000000',
       }}
     >
-      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/70 bg-white/85 p-1 shadow-sm">
+      <span className={`inline-flex shrink-0 items-center justify-center transition-all ${active ? 'h-12 w-12' : 'h-9 w-9'}`}>
         {game?.logo ? (
           <img
             src={game.logo}

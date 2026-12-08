@@ -25,18 +25,36 @@ export const useGameSync = (games, gameDataById, pollingMeta) => {
   const [nextDrawAt, setNextDrawAt] = useState(() => pollingMeta?.nextDrawAt || Date.now())
   const [remainingMs, setRemainingMs] = useState(0)
   const [realtimeConfig, setRealtimeConfig] = useState(DEFAULT_REALTIME_CONFIG)
-  const previousTopResultByGameRef = useRef({})
+  const previousResultSignatureByGameRef = useRef({})
+  const eventQueueRef = useRef([])
+  const processingQueueRef = useRef(false)
 
   useEffect(() => {
     let mounted = true
+    let lastSignature = ''
 
-    fetchRealtimeConfig().then((config) => {
-      if (!mounted) return
-      setRealtimeConfig(config)
-    })
+    const loadRealtimeConfig = () => {
+      fetchRealtimeConfig().then((config) => {
+        if (!mounted) return
+        const nextSignature = JSON.stringify({
+          winnerIntervalMs: config.winnerIntervalMs,
+          adThresholdMs: config.adThresholdMs,
+          adMinDurationMs: config.adMinDurationMs,
+          adMaxDurationMs: config.adMaxDurationMs,
+          ads: config.ads,
+        })
+        if (nextSignature === lastSignature) return
+        lastSignature = nextSignature
+        setRealtimeConfig(config)
+      })
+    }
+
+    loadRealtimeConfig()
+    const refreshTimer = setInterval(loadRealtimeConfig, 60000)
 
     return () => {
       mounted = false
+      clearInterval(refreshTimer)
     }
   }, [])
 
@@ -49,7 +67,7 @@ export const useGameSync = (games, gameDataById, pollingMeta) => {
 
         if (initialResults?.length) {
           next[game.id] = initialResults.map((animal) => toResultEntry(animal))
-        } else if (gameDataById[game.id]) {
+        } else if (gameDataById[game.id] && !next[game.id]?.length) {
           next[game.id] = []
         } else if (!next[game.id]) {
           next[game.id] = []
@@ -61,30 +79,37 @@ export const useGameSync = (games, gameDataById, pollingMeta) => {
   }, [games, gameDataById])
 
   useEffect(() => {
-    let latestEvent = null
+    const newEvents = []
 
     games.forEach((game) => {
-      const topResult = gameDataById[game.id]?.lastResults?.[0]
+      const results = gameDataById[game.id]?.lastResults
+      if (!Array.isArray(results) || results.length === 0) return
+
+      const topResult = results[0]
       if (!topResult) return
 
-      const topResultKey = `${String(topResult.number)}-${topResult.name || ''}`
-      const previousKey = previousTopResultByGameRef.current[game.id]
+      const topResultKey = `${String(topResult.number)}-${topResult.name || ''}-${topResult.fecha || ''}-${topResult.horario || ''}`
+      const previousState = previousResultSignatureByGameRef.current[game.id]
 
-      previousTopResultByGameRef.current[game.id] = topResultKey
+      previousResultSignatureByGameRef.current[game.id] = {
+        topKey: topResultKey,
+        count: results.length,
+      }
 
-      if (!previousKey || previousKey === topResultKey) return
+      if (!previousState) return
+      if (previousState.topKey === topResultKey && previousState.count === results.length) return
 
-      latestEvent = {
+      newEvents.push({
         type: 'winner',
         gameId: game.id,
         gameName: game.name,
         winner: topResult,
-        at: new Date().toISOString(),
-      }
+        at: `${new Date().toISOString()}-${game.id}`,
+      })
     })
 
-    if (latestEvent) {
-      setWinnerEvent(latestEvent)
+    if (newEvents.length > 0) {
+      setWinnerEvent(newEvents[0])
       setLastUpdate(new Date())
     }
   }, [games, gameDataById])
@@ -110,6 +135,8 @@ export const useGameSync = (games, gameDataById, pollingMeta) => {
     () => ({
       intervalMs: pollingMeta?.pollIntervalMs || realtimeConfig.winnerIntervalMs,
       adThresholdMs: realtimeConfig.adThresholdMs,
+      adMinDurationMs: realtimeConfig.adMinDurationMs,
+      adMaxDurationMs: realtimeConfig.adMaxDurationMs,
       ads: realtimeConfig.ads,
       winnerVideosByGame: realtimeConfig.winnerVideosByGame,
       lastUpdate,

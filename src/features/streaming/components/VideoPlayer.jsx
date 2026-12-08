@@ -1,8 +1,10 @@
 import { Panel } from '@/components/ui/Panel'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GameSelectorButton } from '@/features/games/components/GameSelectorButton'
 import { ApiMonitorView } from '@/features/games/components/ApiMonitorView'
 import { useGameVisuals } from '@/features/games/hooks/useGameVisuals'
+import { AdBannerCarousel } from '@/features/streaming/components/AdBannerCarousel'
+import { REVEAL_TOTAL_MS, ResultRevealOverlay } from '@/features/streaming/components/ResultRevealOverlay'
 import playClothImage from '@/assets/PAÑO -2 ajustado.png'
 
 const formatCountdown = (ms) => {
@@ -15,11 +17,32 @@ const formatCountdown = (ms) => {
     .padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`
 }
 
-const drawTimeFormat = new Intl.DateTimeFormat('es-VE', {
+const drawTimeFormat = new Intl.DateTimeFormat('en-US', {
   hour: '2-digit',
   minute: '2-digit',
-  hour12: false,
+  hour12: true,
 })
+
+const formatTo12HourAmPm = (rawTime) => {
+  if (!rawTime) return ''
+  const str = String(rawTime).trim()
+  const match = str.match(/(?:T|\s|^)(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*(a\.?\s*m\.?|p\.?\s*m\.?))?/i)
+  if (!match) return str
+
+  let hours = Number(match[1])
+  const minutes = match[2]
+  const explicitMeridiem = (match[3] || '').toLowerCase()
+
+  if (explicitMeridiem) {
+    const suffix = explicitMeridiem.startsWith('p') ? 'PM' : 'AM'
+    const h12 = hours % 12 || 12
+    return `${String(h12).padStart(2, '0')}:${minutes} ${suffix}`
+  }
+
+  const suffix = hours >= 12 ? 'PM' : 'AM'
+  const h12 = hours % 12 || 12
+  return `${String(h12).padStart(2, '0')}:${minutes} ${suffix}`
+}
 
 const buildFallbackTime = (baseDate, offsetIndex) => {
   const fallback = new Date(baseDate.getTime() - offsetIndex * 60 * 60 * 1000)
@@ -138,13 +161,19 @@ const resolveWinnerAnimalImageSources = (selectedGame, winnerNumber, winnerName)
 
 const buildHeroSlides = (game, ads = []) => {
   const adSlides = (Array.isArray(ads) ? ads : [])
-    .filter((ad) => ad?.image)
+    .filter((ad) => ad?.image || ad?.video)
     .map((ad) => ({
-      id: ad.id || ad.title || ad.image,
+      id: ad.id || ad.title || ad.video || ad.image,
       type: 'ad',
       title: ad.title || 'Publicidad',
-      image: ad.image,
+      gameId: ad.gameId || null,
+      image: ad.image || null,
+      video: ad.video || null,
     }))
+
+  if (adSlides.length > 0) {
+    return adSlides
+  }
 
   const gameAssets = game?.assets || {}
   const gameSlides = []
@@ -170,24 +199,215 @@ const buildHeroSlides = (game, ads = []) => {
     })
   }
 
-  const slides = []
-
-  if (gameSlides[0]) {
-    slides.push(gameSlides[0])
-  }
-
-  const remainingGameSlides = gameSlides.slice(1)
-  const maxLength = Math.max(adSlides.length, remainingGameSlides.length)
-
-  for (let index = 0; index < maxLength; index += 1) {
-    if (adSlides[index]) slides.push(adSlides[index])
-    if (remainingGameSlides[index]) slides.push(remainingGameSlides[index])
-  }
-
-  return slides.length > 0 ? slides : adSlides
+  return gameSlides
 }
 
+const HERO_BACKGROUNDS = {
+  LOTTO_ACTIVO:
+    'radial-gradient(circle at 78% 18%, rgba(120,230,120,0.42), transparent 34%), radial-gradient(circle at 12% 85%, rgba(0,0,0,0.45), transparent 45%), radial-gradient(ellipse at 50% 55%, rgba(40,160,70,0.55), transparent 70%), linear-gradient(135deg, #0b3d1e 0%, #1a7a3a 50%, #0a2e17 100%)',
+  PATRONUS:
+    'radial-gradient(circle at 80% 15%, rgba(255,215,90,0.35), transparent 22%), radial-gradient(circle at 15% 80%, rgba(255,120,230,0.40), transparent 38%), radial-gradient(ellipse at 50% 55%, rgba(190,60,200,0.55), transparent 70%), linear-gradient(135deg, #3a0a55 0%, #8a1fa8 50%, #4a0f6e 100%)',
+  TRIO_ACTIVO:
+    'radial-gradient(circle at 85% 20%, rgba(255,200,60,0.30), transparent 28%), radial-gradient(circle at 15% 75%, rgba(255,190,50,0.20), transparent 30%), radial-gradient(ellipse at 50% 55%, rgba(60,60,60,0.55), transparent 70%), linear-gradient(135deg, #000000 0%, #1c1c1c 50%, #050505 100%)',
+  LOTTO_INTER:
+    'radial-gradient(circle at 78% 18%, rgba(255,120,120,0.42), transparent 34%), radial-gradient(circle at 12% 85%, rgba(0,0,0,0.45), transparent 45%), radial-gradient(ellipse at 50% 55%, rgba(210,40,50,0.55), transparent 70%), linear-gradient(135deg, #4a0a10 0%, #b3121f 50%, #350509 100%)',
+}
+const DEFAULT_HERO_BACKGROUND = HERO_BACKGROUNDS.LOTTO_ACTIVO
+const buildTheme = (dark, scrollThumb = '#22c55e', scrollThumbHover = '#4ade80') => ({
+  header: `${dark}fa`,
+  sidebar: `${dark}eb`,
+  panel: `${dark}f2`,
+  card: 'rgba(255,255,255,0.09)',
+  cardActive: 'rgba(255,255,255,0.18)',
+  border: 'rgba(255,255,255,0.20)',
+  text: '#ffffff',
+  muted: 'rgba(255,255,255,0.68)',
+  accent: '#f5c542',
+  scrollTrack: `${dark}cc`,
+  scrollThumb,
+  scrollThumbHover,
+  scrollBorder: 'rgba(245, 197, 66, 0.45)',
+})
+const GAME_THEMES = {
+  LOTTO_ACTIVO: buildTheme('#03150a', 'linear-gradient(180deg, #22c55e 0%, #15803d 100%)', '#4ade80'),
+  PATRONUS: {
+    ...buildTheme('#4a0b50', 'linear-gradient(180deg, #d946ef 0%, #86198f 100%)', '#e879f9'),
+    header: 'linear-gradient(90deg, #5c0f63f5 0%, #781670f5 100%)',
+    sidebar: 'linear-gradient(180deg, #64116af0 0%, #4a0b50f0 100%)',
+    panel: '#6a136ff2',
+    scrollTrack: '#3b0742dd',
+  },
+  TRIO_ACTIVO: buildTheme('#030303', 'linear-gradient(180deg, #f5c542 0%, #b45309 100%)', '#fde047'),
+  LOTTO_INTER: buildTheme('#1a0306', 'linear-gradient(180deg, #ef4444 0%, #991b1b 100%)', '#f87171'),
+}
 const PLAY_CLOTH_IMAGE = playClothImage
+
+// Ventana de aviso: 5 minutos antes de cada sorteo y permanece activo hasta recibir el resultado.
+const WAITING_WINDOW_MS = 5 * 60 * 1000
+const POST_DRAW_WAIT_MAX_MS = 45 * 60 * 1000
+const FIRST_DRAW_HOUR = 8
+const LAST_DRAW_HOUR = 19
+// Minuto de cada hora en que sortea cada juego (orden = prioridad de cambio automatico).
+const DRAW_MINUTE_BY_GAME = {
+  LOTTO_ACTIVO: 0,
+  PATRONUS: 0,
+  TRIO_ACTIVO: 0,
+  LOTTO_INTER: 30,
+}
+
+const getNextDrawTimestampForGame = (gameId, nowMs) => {
+  const minute = DRAW_MINUTE_BY_GAME[gameId] ?? 0
+  const now = new Date(nowMs)
+
+  for (let hour = FIRST_DRAW_HOUR; hour <= LAST_DRAW_HOUR; hour += 1) {
+    const drawAt = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      hour,
+      minute,
+      0,
+      0,
+    ).getTime()
+    if (drawAt > nowMs) return drawAt
+  }
+
+  const tomorrow = new Date(now)
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  return new Date(
+    tomorrow.getFullYear(),
+    tomorrow.getMonth(),
+    tomorrow.getDate(),
+    FIRST_DRAW_HOUR,
+    minute,
+    0,
+    0,
+  ).getTime()
+}
+
+const parseSlotMinutes = (rawTime) => {
+  if (!rawTime) return null
+  const str = String(rawTime).trim()
+  const match = str.match(/(?:T|\s|^)(\d{1,2}):(\d{2})(?:\s*(a\.?\s*m\.?|p\.?\s*m\.?))?/i)
+  if (!match) return null
+
+  let h = Number(match[1])
+  const m = Number(match[2])
+  const meridiem = (match[3] || '').toLowerCase()
+
+  if (meridiem.startsWith('p') && h < 12) h += 12
+  if (meridiem.startsWith('a') && h === 12) h = 0
+
+  return h * 60 + m
+}
+
+const hasGameResultForSlot = (resultsByGame, gameId, hour, minute) => {
+  const list = resultsByGame?.[gameId] || []
+  if (list.length === 0) return false
+
+  const targetMinutes = hour * 60 + minute
+
+  return list.some((entry) => {
+    const animal = entry?.animal || entry
+    // Si viene sin horario explicito (fallback), no cuenta como resultado oficial del sorteo.
+    const explicitTime = animal?.horario || entry?.horario
+    if (!explicitTime) return false
+
+    const entryMinutes = parseSlotMinutes(explicitTime)
+    if (entryMinutes === null) return false
+
+    return Math.abs(entryMinutes - targetMinutes) <= 5
+  })
+}
+
+const getWaitingGameIds = (nowMs, resultsByGame) => {
+  const now = new Date(nowMs)
+
+  return Object.entries(DRAW_MINUTE_BY_GAME)
+    .filter(([gameId, minute]) => {
+      // Mientras el juego todavia no haya cargado su lista inicial de resultados hoy,
+      // no lo marcamos como "esperando" a menos que falten <= 5 min para el sorteo.
+      const list = resultsByGame?.[gameId]
+      const hasLoadedInitialResults = Array.isArray(list) && list.length > 0
+
+      // Evaluamos unicamente el sorteo mas cercano de ESTE juego (el que viene en <= 5 min o el que acaba de pasar).
+      let candidateHour = null
+      let candidateDrawAt = null
+      let isBeforeDraw = false
+
+      for (let hour = FIRST_DRAW_HOUR; hour <= LAST_DRAW_HOUR; hour += 1) {
+        const drawAt = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate(),
+          hour,
+          minute,
+          0,
+          0,
+        ).getTime()
+        const remaining = drawAt - nowMs
+        const elapsed = nowMs - drawAt
+
+        if (remaining > 0 && remaining <= WAITING_WINDOW_MS) {
+          candidateHour = hour
+          candidateDrawAt = drawAt
+          isBeforeDraw = true
+          break
+        }
+
+        if (elapsed >= 0 && elapsed <= POST_DRAW_WAIT_MAX_MS) {
+          candidateHour = hour
+          candidateDrawAt = drawAt
+          isBeforeDraw = false
+        }
+      }
+
+      if (candidateHour === null || candidateDrawAt === null) return false
+
+      // Si ya paso la hora del sorteo pero aun no se ha terminado la primera carga de este juego
+      // al abrir/recargar la pagina, esperamos a que termine la carga inicial para no dar falsos positivos.
+      if (!isBeforeDraw && !hasLoadedInitialResults) {
+        return false
+      }
+
+      return !hasGameResultForSlot(resultsByGame, gameId, candidateHour, minute)
+    })
+    .map(([gameId]) => gameId)
+}
+
+// Verifica si el juego seleccionado ya paso su hora de sorteo pero aun no ha recibido el resultado de ese sorteo.
+const isGameMissingPreviousDrawResult = (gameId, nowMs, resultsByGame) => {
+  if (!gameId) return false
+  const minute = DRAW_MINUTE_BY_GAME[gameId]
+  if (minute === undefined) return false
+
+  const list = resultsByGame?.[gameId]
+  if (!Array.isArray(list) || list.length === 0) return false
+
+  const now = new Date(nowMs)
+  let latestElapsedHour = null
+
+  for (let hour = FIRST_DRAW_HOUR; hour <= LAST_DRAW_HOUR; hour += 1) {
+    const drawAt = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      hour,
+      minute,
+      0,
+      0,
+    ).getTime()
+    const elapsed = nowMs - drawAt
+
+    if (elapsed >= 0 && elapsed <= POST_DRAW_WAIT_MAX_MS) {
+      latestElapsedHour = hour
+    }
+  }
+
+  if (latestElapsedHour === null) return false
+
+  return !hasGameResultForSlot(resultsByGame, gameId, latestElapsedHour, minute)
+}
 const VIEW_MODES = {
   GAME: 'GAME',
   API_MONITOR: 'API_MONITOR',
@@ -206,24 +426,35 @@ export const VideoPlayer = ({
 }) => {
   const [heroIndex, setHeroIndex] = useState(0)
   const [winnerVideoPlayback, setWinnerVideoPlayback] = useState(null)
+  const [revealEvent, setRevealEvent] = useState(null)
+  const handledWinnerEventRef = useRef(null)
   const [isGameMenuOpen, setIsGameMenuOpen] = useState(false)
+  const [focusedMenuIndex, setFocusedMenuIndex] = useState(0)
   const [isSwitchingGame, setIsSwitchingGame] = useState(false)
   const [viewMode, setViewMode] = useState(VIEW_MODES.GAME)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const previousWaitingIdsRef = useRef([])
   const previousSelectedGameIdRef = useRef(null)
+  const winnersScrollRef = useRef(null)
+  const gameSelectorButtonRef = useRef(null)
 
   const visualGames = useGameVisuals(games)
 
   const animalitos = game?.animalitos || []
-  const countdown = formatCountdown(syncMeta.remainingMs)
-  const adRotationMs =
-    typeof syncMeta.adRotationMs === 'number' && syncMeta.adRotationMs > 0
-      ? syncMeta.adRotationMs
-      : DEFAULT_AD_ROTATION_MS
   const selectedGameId = currentGame && currentGame !== 'SIMULTANEOUS' ? currentGame : game?.id
   const selectedGame = useMemo(
     () => visualGames.find((item) => item.id === selectedGameId) || game,
     [game, selectedGameId, visualGames],
   )
+  const nextDrawForSelectedGame = useMemo(
+    () => getNextDrawTimestampForGame(selectedGame?.id, nowMs),
+    [selectedGame?.id, nowMs],
+  )
+  const countdown = formatCountdown(Math.max(nextDrawForSelectedGame - nowMs, 0))
+  const adRotationMs =
+    typeof syncMeta.adRotationMs === 'number' && syncMeta.adRotationMs > 0
+      ? syncMeta.adRotationMs
+      : DEFAULT_AD_ROTATION_MS
   const winnerVideos = syncMeta.winnerVideosByGame?.[selectedGame?.id] || {}
   const heroSlides = useMemo(() => buildHeroSlides(selectedGame, syncMeta.ads), [selectedGame, syncMeta.ads])
   const activeHeroSlide = heroSlides.length > 0 ? heroSlides[heroIndex % heroSlides.length] : null
@@ -235,13 +466,32 @@ export const VideoPlayer = ({
     text: '#081016',
   }
   const isTrioActivo = selectedGame?.id === 'TRIO_ACTIVO'
-  const countdownNumberColor = heroPalette.accent || heroPalette.primary
-  const isLoadingResults = Boolean(loadingByGame[selectedGame?.id])
+  const heroBackground = HERO_BACKGROUNDS[selectedGame?.id] || DEFAULT_HERO_BACKGROUND
+  const theme = GAME_THEMES[selectedGame?.id] || GAME_THEMES.LOTTO_ACTIVO
+
+  useEffect(() => {
+    document.body.style.backgroundImage = heroBackground
+    document.body.style.backgroundColor = '#000000'
+  }, [heroBackground])
+  const countdownNumberColor = theme.accent
+  const isLoadingResults =
+    Boolean(loadingByGame[selectedGame?.id]) &&
+    (!resultsByGame?.[selectedGame?.id] || resultsByGame[selectedGame.id].length === 0)
 
   const winnerFeed = useMemo(() => {
     const gameResults = resultsByGame?.[selectedGame?.id] || []
+    const expectedMinute = DRAW_MINUTE_BY_GAME[selectedGame?.id]
 
-    const sortedResults = [...gameResults].sort((a, b) => {
+    const validGameResults = gameResults.filter((entry) => {
+      const animal = entry?.animal || entry
+      const explicitTime = animal?.horario || entry?.horario
+      if (!explicitTime || expectedMinute === undefined) return true
+      const slotMinutes = parseSlotMinutes(explicitTime)
+      if (slotMinutes === null) return true
+      return Math.abs((slotMinutes % 60) - expectedMinute) <= 5
+    })
+
+    const sortedResults = [...validGameResults].sort((a, b) => {
       const animalA = a.animal || a
       const animalB = b.animal || b
       const timeA = a.drawnAt || animalA.drawnAt || animalA.horario || a.horario || ''
@@ -261,16 +511,11 @@ export const VideoPlayer = ({
 
       let formattedTime = ''
       if (horarioStr) {
-        const match = String(horarioStr).trim().match(/^(\d{1,2}):(\d{2})/)
-        if (match) {
-          formattedTime = `${match[1].padStart(2, '0')}:${match[2]}`
-        } else {
-          formattedTime = String(horarioStr).trim()
-        }
+        formattedTime = formatTo12HourAmPm(horarioStr)
       } else if (drawnAtStr) {
-        const timeMatch = String(drawnAtStr).match(/(?:T|\s|^)(\d{1,2}):(\d{2})/)
-        if (timeMatch) {
-          formattedTime = `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}`
+        const fromString = formatTo12HourAmPm(drawnAtStr)
+        if (fromString && fromString !== String(drawnAtStr).trim()) {
+          formattedTime = fromString
         } else {
           const d = new Date(drawnAtStr)
           if (!Number.isNaN(d.getTime())) {
@@ -305,10 +550,281 @@ export const VideoPlayer = ({
     setIsGameMenuOpen(false)
   }
 
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const waitingGameIds = useMemo(
+    () => getWaitingGameIds(nowMs, resultsByGame),
+    [nowMs, resultsByGame],
+  )
+  const isSelectedGameAwaitingPastDraw = useMemo(
+    () => isGameMissingPreviousDrawResult(selectedGame?.id, nowMs, resultsByGame),
+    [nowMs, resultsByGame, selectedGame?.id],
+  )
+  const waitingKey = waitingGameIds.join('|')
+  const waitingGameNames = waitingGameIds
+    .map((id) => visualGames.find((item) => item.id === id)?.name)
+    .filter(Boolean)
+
+  const previousResultCountByGameRef = useRef({})
+  const initialLoadedByGameRef = useRef({})
+
+  const triggerWinnerReveal = useCallback(
+    (gameId, winner) => {
+      if (!gameId || !winner) return
+      const todayKey = new Date().toISOString().split('T')[0]
+      const signature = `${todayKey}-${gameId}-${String(winner.number ?? '')}-${winner.horario || winner.drawnAt || ''}`
+      if (handledWinnerEventRef.current === signature) return
+
+      try {
+        const seenRaw = sessionStorage.getItem('lotto_seen_winner_reveals')
+        const seenList = seenRaw ? JSON.parse(seenRaw) : []
+        if (Array.isArray(seenList) && seenList.includes(signature)) {
+          handledWinnerEventRef.current = signature
+          return
+        }
+        const nextSeen = [...(Array.isArray(seenList) ? seenList : []), signature].slice(-60)
+        sessionStorage.setItem('lotto_seen_winner_reveals', JSON.stringify(nextSeen))
+      } catch {
+        // Ignorar errores de sessionStorage
+      }
+
+      handledWinnerEventRef.current = signature
+
+      // Cambiamos de juego de forma instantanea (sin pantalla de "Cargando juego..." encima)
+      if (gameId !== selectedGameId) {
+        previousSelectedGameIdRef.current = gameId
+        setIsSwitchingGame(false)
+        setViewMode(VIEW_MODES.GAME)
+        onSelectGame?.(gameId)
+      }
+
+      setRevealEvent({ key: signature, gameId, winner, startedAt: Date.now() })
+
+      const eventGameVideos = syncMeta.winnerVideosByGame?.[gameId] || winnerVideos
+      const src = resolveWinnerVideoSource(eventGameVideos, winner.number)
+      if (!src) return
+
+      setTimeout(() => {
+        setWinnerVideoPlayback({
+          ...buildWinnerMediaSource(src),
+          key: `${Date.now()}-${winner.number ?? 'winner'}`,
+          playCount: 1,
+          status: 'enter',
+        })
+      }, REVEAL_TOTAL_MS)
+    },
+    [onSelectGame, selectedGameId, syncMeta.winnerVideosByGame, winnerVideos],
+  )
+
+  // Al entrar un juego en su ventana de 5 minutos, cambia a ese juego una sola vez.
+  useEffect(() => {
+    const previous = previousWaitingIdsRef.current
+    previousWaitingIdsRef.current = waitingGameIds
+
+    const entering = waitingGameIds.filter((id) => !previous.includes(id))
+    if (entering.length === 0) return
+    if (waitingGameIds.includes(selectedGameId) && previous.length === 0 && entering.includes(selectedGameId)) return
+
+    const target = waitingGameIds.includes(selectedGameId) ? null : entering[0]
+    if (target) handleSelectGame(target)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waitingKey])
+
+  // Detector de nuevo resultado en vivo: ignora la primera carga (al abrir o recargar la pagina)
+  // y solo dispara la animacion cuando un juego que ya habia cargado recibe un resultado adicional.
+  useEffect(() => {
+    if (!resultsByGame) return
+
+    for (const [gameId, list] of Object.entries(resultsByGame)) {
+      if (!Array.isArray(list) || list.length === 0) continue
+
+      const officialList = list.filter((entry) => {
+        const animal = entry?.animal || entry
+        return Boolean(animal?.horario || entry?.horario)
+      })
+      if (officialList.length === 0) continue
+
+      const count = officialList.length
+
+      // Si es la primera vez que llegan resultados de este juego tras cargar/recargar la pagina,
+      // solo registramos los resultados existentes como ya vistos y NO disparamos animacion.
+      if (!initialLoadedByGameRef.current[gameId]) {
+        initialLoadedByGameRef.current[gameId] = true
+        previousResultCountByGameRef.current[gameId] = count
+        try {
+          const todayKey = new Date().toISOString().split('T')[0]
+          const newestEntry = officialList[0]
+          const newest = newestEntry?.animal || newestEntry
+          if (newest) {
+            const sig = `${todayKey}-${gameId}-${String(newest.number ?? '')}-${newest.horario || newestEntry?.horario || ''}`
+            const seenRaw = sessionStorage.getItem('lotto_seen_winner_reveals')
+            const seenList = seenRaw ? JSON.parse(seenRaw) : []
+            if (Array.isArray(seenList) && !seenList.includes(sig)) {
+              sessionStorage.setItem(
+                'lotto_seen_winner_reveals',
+                JSON.stringify([...seenList, sig].slice(-60)),
+              )
+            }
+          }
+        } catch {
+          // Ignorar errores de sessionStorage
+        }
+        continue
+      }
+
+      const prevCount = previousResultCountByGameRef.current[gameId] ?? count
+      previousResultCountByGameRef.current[gameId] = count
+
+      if (count > prevCount) {
+        const newestEntry = officialList[0]
+        const newest = newestEntry?.animal || newestEntry
+        if (!newest) continue
+        triggerWinnerReveal(gameId, {
+          ...newest,
+          horario: newest.horario || newestEntry?.horario,
+        })
+        break
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resultsByGame])
+
   const handleOpenApiMonitor = () => {
     setViewMode(VIEW_MODES.API_MONITOR)
     setIsGameMenuOpen(false)
   }
+
+  // Navegacion con control remoto Android TV / Google TV (D-Pad, OK/Enter, Atras, CH+/CH-)
+  useEffect(() => {
+    const totalMenuItems = visualGames.length + 1
+
+    const openMenuAtActiveGame = () => {
+      if (viewMode === VIEW_MODES.API_MONITOR) {
+        setFocusedMenuIndex(0)
+      } else {
+        const idx = visualGames.findIndex((item) => item.id === selectedGame?.id)
+        setFocusedMenuIndex(idx >= 0 ? idx + 1 : 1)
+      }
+      setIsGameMenuOpen(true)
+    }
+
+    const handleKeyDown = (event) => {
+      const targetTag = event.target?.tagName
+      if (targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT') {
+        return
+      }
+
+      const { key } = event
+
+      if (isGameMenuOpen) {
+        if (key === 'ArrowDown') {
+          event.preventDefault()
+          setFocusedMenuIndex((prev) => (prev + 1) % totalMenuItems)
+          return
+        }
+        if (key === 'ArrowUp') {
+          event.preventDefault()
+          setFocusedMenuIndex((prev) => (prev - 1 + totalMenuItems) % totalMenuItems)
+          return
+        }
+        if (key === 'Enter' || key === ' ' || key === 'Select') {
+          event.preventDefault()
+          if (focusedMenuIndex === 0) {
+            handleOpenApiMonitor()
+          } else {
+            const chosen = visualGames[focusedMenuIndex - 1]
+            if (chosen) handleSelectGame(chosen.id)
+          }
+          gameSelectorButtonRef.current?.focus()
+          return
+        }
+        if (key === 'Escape' || key === 'Backspace' || key === 'GoBack' || key === 'BrowserBack' || key === 'ArrowLeft') {
+          event.preventDefault()
+          setIsGameMenuOpen(false)
+          gameSelectorButtonRef.current?.focus()
+          return
+        }
+        return
+      }
+
+      if (key === 'Escape' || key === 'Backspace' || key === 'GoBack' || key === 'BrowserBack') {
+        if (viewMode === VIEW_MODES.API_MONITOR) {
+          event.preventDefault()
+          setViewMode(VIEW_MODES.GAME)
+          return
+        }
+        if (revealEvent) {
+          event.preventDefault()
+          setRevealEvent(null)
+          return
+        }
+        return
+      }
+
+      if (key === 'Enter' || key === 'Select') {
+        if (viewMode === VIEW_MODES.API_MONITOR) return
+        event.preventDefault()
+        openMenuAtActiveGame()
+        return
+      }
+
+      if (key === 'ArrowRight' || key === 'ChannelUp' || key === 'PageUp') {
+        if (visualGames.length === 0) return
+        event.preventDefault()
+        const currentIndex = visualGames.findIndex((item) => item.id === selectedGame?.id)
+        const nextGame = visualGames[(currentIndex + 1) % visualGames.length]
+        if (nextGame) handleSelectGame(nextGame.id)
+        return
+      }
+
+      if (key === 'ArrowLeft' || key === 'ChannelDown' || key === 'PageDown') {
+        if (visualGames.length === 0) return
+        event.preventDefault()
+        const currentIndex = visualGames.findIndex((item) => item.id === selectedGame?.id)
+        const prevIndex = currentIndex <= 0 ? visualGames.length - 1 : currentIndex - 1
+        const prevGame = visualGames[prevIndex]
+        if (prevGame) handleSelectGame(prevGame.id)
+        return
+      }
+
+      if (key === 'ArrowDown' || key === 'ArrowUp') {
+        const container = winnersScrollRef.current
+        if (!container) return
+        event.preventDefault()
+        container.scrollBy({
+          top: key === 'ArrowDown' ? 140 : -140,
+          behavior: 'smooth',
+        })
+      }
+    }
+
+    // Hook usado por la app WebView de Android TV para saber si "Atras" fue consumido por la UI
+    window.__LOTTO_TV_HANDLE_BACK__ = () => {
+      if (isGameMenuOpen) {
+        setIsGameMenuOpen(false)
+        return true
+      }
+      if (viewMode === VIEW_MODES.API_MONITOR) {
+        setViewMode(VIEW_MODES.GAME)
+        return true
+      }
+      if (revealEvent) {
+        setRevealEvent(null)
+        return true
+      }
+      return false
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      delete window.__LOTTO_TV_HANDLE_BACK__
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isGameMenuOpen, focusedMenuIndex, visualGames, selectedGame?.id, viewMode, revealEvent])
 
   useEffect(() => {
     if (heroSlides.length <= 1) return
@@ -359,18 +875,27 @@ export const VideoPlayer = ({
   useEffect(() => {
     if (FORCE_WINNER_MODAL_FOR_EDIT) return
     if (!winnerEvent || winnerEvent.type !== 'winner') return
-    if (winnerEvent.gameId !== selectedGame?.id) return
-    const src = resolveWinnerVideoSource(winnerVideos, winnerEvent.winner?.number)
+    triggerWinnerReveal(winnerEvent.gameId, winnerEvent.winner)
+  }, [winnerEvent, triggerWinnerReveal])
 
-    if (!src) return
+  const revealGame = useMemo(
+    () => visualGames.find((item) => item.id === revealEvent?.gameId) || selectedGame,
+    [revealEvent?.gameId, selectedGame, visualGames],
+  )
+  const getRevealImageSources = useCallback(
+    (number, name) => resolveWinnerAnimalImageSources(revealGame, number, name),
+    [revealGame],
+  )
+  const handleRevealDone = useCallback(() => setRevealEvent(null), [])
 
-    setWinnerVideoPlayback({
-      ...buildWinnerMediaSource(src),
-      key: `${winnerEvent.at || Date.now()}-${winnerEvent.winner?.number ?? 'winner'}`,
-      playCount: 1,
-      status: 'enter',
-    })
-  }, [winnerEvent, winnerVideos])
+  // Respaldo de seguridad: la animacion de resultado nunca dura puesta mas de 7 minutos.
+  useEffect(() => {
+    if (!revealEvent) return
+    const timer = setTimeout(() => {
+      setRevealEvent(null)
+    }, REVEAL_TOTAL_MS)
+    return () => clearTimeout(timer)
+  }, [revealEvent?.key])
 
   useEffect(() => {
     if (!winnerVideoPlayback || winnerVideoPlayback.status !== 'enter') return
@@ -447,37 +972,41 @@ export const VideoPlayer = ({
       : 'scale-50 opacity-0 rotate-[4deg]'
 
   return (
-    <Panel className="h-[calc(100vh-1.5rem)] w-full overflow-hidden border border-[#2f8f4f] bg-[#f4f5f7]">
-      <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-[#f4f5f7]">
-        {isSwitchingGame ? (
-          <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-[#f4f5f7]/85 backdrop-blur-[2px]">
+    <Panel className="h-screen w-full overflow-hidden !rounded-none !border-0 !bg-transparent !shadow-none">
+      <div className="relative flex h-full min-h-0 flex-col overflow-hidden text-white" style={{ backgroundImage: heroBackground }}>
+        {isSwitchingGame && !revealEvent ? (
+          <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-black/60 backdrop-blur-[2px]">
             <span
               className="h-12 w-12 animate-spin rounded-full border-4 border-t-transparent"
               style={{ borderColor: `${heroPalette.primary}66`, borderTopColor: 'transparent' }}
             />
-            <p className="font-heading text-xs uppercase tracking-[0.2em] text-[#1f2f42]">Cargando juego...</p>
+            <p className="font-heading text-xs uppercase tracking-[0.2em] text-white">Cargando juego...</p>
           </div>
         ) : null}
 
-        <header className="border-b border-[#d4d8df] bg-[#fdfdfd] px-3 md:px-5">
+        <header
+          className="border-b px-2"
+          style={{ background: theme.header, borderColor: theme.border }}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#d6a022]">
-                Loteria registre
-              </p>
+            <div className="relative w-full lg:w-[304px]">
               <button
+                ref={gameSelectorButtonRef}
                 type="button"
-                onClick={() => setIsGameMenuOpen((prev) => !prev)}
-                className="mt-1 inline-flex w-full items-center gap-3 rounded-xl border px-3 py-2 font-heading text-xl uppercase transition"
+                onClick={() => {
+                  const idx = visualGames.findIndex((item) => item.id === selectedGame?.id)
+                  setFocusedMenuIndex(idx >= 0 ? idx + 1 : 1)
+                  setIsGameMenuOpen((prev) => !prev)
+                }}
+                className="tv-focusable my-1 inline-flex w-full items-center gap-2 rounded-md border px-2 py-2 font-heading text-[18px] uppercase transition bg-white/10"
                 style={{
-                  borderColor: heroPalette.primary,
-                  background: `linear-gradient(135deg, ${heroPalette.primary}22 0%, ${heroPalette.secondary}18 100%)`,
-                  color: '#000000',
+                  borderColor: '#7e7e7e59',
+                  color: '#ffffff',
                   boxShadow: `0 12px 24px ${heroPalette.primary}1f`,
                 }}
               >
                 {selectedGame?.logo ? (
-                  <span className="inline-flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-white/70 bg-white/85 p-1 shadow-sm">
+                  <span className="inline-flex h-16 w-16 shrink-0 items-center justify-center">
                     <img
                       src={selectedGame.logo}
                       alt={`Logo ${selectedGame?.name || 'Lotto Activo'}`}
@@ -486,31 +1015,32 @@ export const VideoPlayer = ({
                     />
                   </span>
                 ) : null}
-                <span className="min-w-0 flex-1 truncate text-left text-black">
+                <span className="min-w-0 flex-1 truncate text-left text-white">
                   {viewMode === VIEW_MODES.API_MONITOR ? 'Monitor API' : selectedGame?.name || 'Lotto Activo'}
                 </span>
               </button>
 
               {isGameMenuOpen ? (
-                <div className="absolute z-30 mt-2 min-w-[260px] rounded-md border border-[#c9d2de] bg-white p-1 shadow-[0_12px_28px_rgba(15,28,45,0.16)]">
+                <div className="absolute z-30 mt-2 min-w-[280px] rounded-md border border-[#c9d2de] bg-white p-1.5 shadow-[0_12px_28px_rgba(15,28,45,0.28)]">
                   <button
                     type="button"
                     onClick={handleOpenApiMonitor}
-                    className={`mb-1 w-full rounded-lg border px-3 py-2 text-left text-sm font-semibold uppercase tracking-[0.12em] transition ${
-                      viewMode === VIEW_MODES.API_MONITOR
+                    className={`mb-1 w-full rounded-lg border px-3 py-2 text-left text-sm font-semibold uppercase tracking-[0.12em] transition ${focusedMenuIndex === 0 ? 'ring-4 ring-[#f5c542] scale-[1.01]' : ''
+                      } ${viewMode === VIEW_MODES.API_MONITOR
                         ? 'border-[#1f7b5c] bg-[#e2f3ec] text-[#1f6d52]'
                         : 'border-[#d2d8e1] bg-[#f7f8fb] text-[#334a62] hover:border-[#96b8a8]'
-                    }`}
+                      }`}
                   >
                     Monitor API
                   </button>
 
-                  {visualGames.map((item) => (
+                  {visualGames.map((item, idx) => (
                     <GameSelectorButton
                       key={`selector-${item.id}`}
                       game={item}
                       active={item.id === selectedGame?.id}
                       compact
+                      className={focusedMenuIndex === idx + 1 ? 'ring-4 ring-[#f5c542] scale-[1.01]' : ''}
                       onClick={() => handleSelectGame(item.id)}
                     />
                   ))}
@@ -518,24 +1048,59 @@ export const VideoPlayer = ({
               ) : null}
             </div>
 
+            {waitingGameIds.length > 0 ? (
+              <div
+                className="waiting-badge order-last flex items-center gap-2 rounded-full border px-4 py-1.5 lg:order-none"
+                style={{ background: theme.card, borderColor: theme.accent, color: theme.accent }}
+              >
+                <span className="flex items-end gap-[3px]" aria-hidden="true">
+                  <span className="waiting-dot" style={{ background: theme.accent }} />
+                  <span className="waiting-dot" style={{ background: theme.accent, animationDelay: '0.15s' }} />
+                  <span className="waiting-dot" style={{ background: theme.accent, animationDelay: '0.3s' }} />
+                </span>
+                <span className="waiting-text font-heading text-sm uppercase tracking-[0.14em]">
+                  Esperando resultado
+                </span>
+                <span className="hidden text-xs font-semibold uppercase tracking-[0.1em] text-white/80 xl:inline">
+                  {waitingGameNames.join(' · ')}
+                </span>
+              </div>
+            ) : null}
+
             <div className="text-right">
-              <p className="font-heading text-xs uppercase tracking-[0.22em] text-[#3e4554]">
+              <p className="font-heading text-xs uppercase tracking-[0.22em] text-white/80">
                 Siguiente sorteo
               </p>
-              <div className="mt-1 flex items-center rounded-md border border-[#d0d5de] bg-white px-3 py-1.5">
-                {paddedCountdown.map((chunk, index) => (
-                  <div key={`clock-${chunk}-${index}`} className="flex items-center">
-                    {index > 0 && (
-                      <span className="px-0.5 font-heading text-4xl" style={{ color: countdownNumberColor }}>
-                        :
+              {isSelectedGameAwaitingPastDraw ? (
+                <div
+                  className="mt-1 flex items-center gap-2 rounded-md border px-3.5 py-2.5"
+                  style={{ background: theme.card, borderColor: theme.accent, color: theme.accent }}
+                >
+                  <span className="flex items-end gap-[3px]" aria-hidden="true">
+                    <span className="waiting-dot" style={{ background: theme.accent }} />
+                    <span className="waiting-dot" style={{ background: theme.accent, animationDelay: '0.15s' }} />
+                    <span className="waiting-dot" style={{ background: theme.accent, animationDelay: '0.3s' }} />
+                  </span>
+                  <span className="font-heading text-base uppercase leading-none tracking-[0.12em] md:text-lg">
+                    Esperando resultados
+                  </span>
+                </div>
+              ) : (
+                <div className="mt-1 flex items-center rounded-md border border-white/20 bg-white/10 px-3 py-1.5">
+                  {paddedCountdown.map((chunk, index) => (
+                    <div key={`clock-${chunk}-${index}`} className="flex items-center">
+                      {index > 0 && (
+                        <span className="px-0.5 font-heading text-4xl" style={{ color: countdownNumberColor }}>
+                          :
+                        </span>
+                      )}
+                      <span className="font-heading text-4xl leading-none" style={{ color: countdownNumberColor }}>
+                        {chunk}
                       </span>
-                    )}
-                    <span className="font-heading text-4xl leading-none" style={{ color: countdownNumberColor }}>
-                      {chunk}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </header>
@@ -543,246 +1108,345 @@ export const VideoPlayer = ({
         {viewMode === VIEW_MODES.API_MONITOR ? (
           <ApiMonitorView />
         ) : (
-        <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[230px_1fr]">
-          <aside className="flex min-h-0 flex-col border-r border-[#d8dce3] bg-[#ebeef3]">
-            <div className="border-b border-[#d8dce3] px-3 py-3">
-              <p className="font-heading text-2xl uppercase tracking-[0.12em] text-[#1f7b5c]">Ganadores</p>
-            </div>
-
-            <div className="space-y-3 overflow-auto px-2 py-3">
-              {isLoadingResults || winnerFeed.length === 0 ? (
-                <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-[#c5d0de] bg-[#f7f9fc] px-3 py-6 text-center">
-                  <span
-                    className="h-6 w-6 animate-spin rounded-full border-2 border-t-transparent"
-                    style={{ borderColor: heroPalette.primary, borderTopColor: 'transparent' }}
-                  />
-                  <p className="font-heading text-xs uppercase tracking-[0.12em] text-[#3e526a]">
-                    Cargando resultados...
-                  </p>
-                </div>
-              ) : (
-                winnerFeed.map((item, index) => {
-                const winnerImageSources = resolveWinnerAnimalImageSources(selectedGame, item.number, item.name)
-                const winnerImageSource = winnerImageSources[0]
-                const winnerNumberLabel = String(item.number).padStart(
-                  selectedGame?.assets?.animalitoDigits || 2,
-                  '0',
-                )
-
-                return (
-                <button
-                  key={`winner-${item.number}`}
-                  type="button"
-                  onClick={() => handleSelectGame(currentGame || game?.id)}
-                  className={`w-full rounded-md border px-2 py-2 text-left transition ${
-                    index === 0
-                      ? 'border-[#d7a72c] bg-white shadow-[0_3px_9px_rgba(21,30,43,0.12)]'
-                      : 'border-[#d8dee7] bg-[#f2f4f8]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="relative inline-flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border border-[#d0d8e2] bg-white shadow-sm">
-                      {winnerImageSource ? (
-                        <img
-                          src={winnerImageSource}
-                          alt={item.name || `Ganador ${winnerNumberLabel}`}
-                          className="absolute inset-0 h-full w-full object-cover"
-                          data-fallback-index="0"
-                          loading="lazy"
-                          onError={(event) => {
-                            const currentIndex = Number(event.currentTarget.dataset.fallbackIndex || '0')
-                            const nextIndex = currentIndex + 1
-                            const nextSource = winnerImageSources[nextIndex]
-
-                            if (nextSource) {
-                              event.currentTarget.dataset.fallbackIndex = String(nextIndex)
-                              event.currentTarget.src = nextSource
-                              return
-                            }
-
-                            event.currentTarget.style.display = 'none'
-                          }}
-                        />
-                      ) : null}
-                      <span className="relative text-xs font-semibold uppercase text-[#283444]">
-                        {item.icon || '🐾'}
-                      </span>
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1">
-                        <div className="flex min-w-0 items-center gap-1">
-                          <p
-                            className="max-w-[10.5rem] truncate font-heading text-xl uppercase leading-none text-[#2d3d52] sm:max-w-[12rem] sm:text-2xl"
-                            title={isTrioActivo ? winnerNumberLabel : item.name}
-                          >
-                            {isTrioActivo ? winnerNumberLabel : item.name}
-                          </p>
-                          {!isTrioActivo ? (
-                            <span
-                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md font-heading text-base leading-none text-white sm:h-9 sm:w-9 sm:text-lg"
-                              style={{ backgroundColor: heroPalette.primary }}
-                            >
-                              {winnerNumberLabel}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                      <p className="mt-1 font-heading text-base text-[#7d8798]">{item.time}</p>
-                    </div>
-                  </div>
-                </button>
-                )
-              }))}
-            </div>
-
-            <div className="mt-auto border-t border-[#d8dce3] px-3 py-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#2f7f65]">
-                Servidor activo
-              </p>
-            </div>
-          </aside>
-
-          <main className="flex min-h-0 flex-col">
-            <section
-              className={`relative min-h-[300px] flex-1 overflow-hidden bg-[#edf1f6] ${
-                isTrioActivo ? '' : 'max-h-[60vh] border-b border-[#d7dce4]'
+          <div
+            className={`grid min-h-0 flex-1 gap-0 ${isTrioActivo ? 'lg:grid-cols-[320px_1fr]' : 'lg:grid-cols-[320px_1fr_240px]'
               }`}
-            >
-              {activeHeroSlide ? (
-                <div className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(circle_at_20%_20%,rgba(81,147,141,0.38),transparent_25%),radial-gradient(circle_at_85%_65%,rgba(246,243,233,0.88),transparent_24%),linear-gradient(180deg,#335969_0%,#9eb4c1_100%)]">
-                  {activeHeroSlide.type === 'ad' ? (
-                    <img
-                      src={activeHeroSlide.image}
-                      alt={activeHeroSlide.title}
-                      className="h-full w-full object-cover"
-                      loading="lazy"
+          >
+            <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden border-r" style={{ background: theme.sidebar, borderColor: theme.border }}>
+              <div className="border-b px-3 py-3" style={{ borderColor: theme.border }}>
+                <p className="font-heading text-2xl uppercase tracking-[0.12em]" style={{ color: theme.accent }}>Ganadores</p>
+              </div>
+
+              <div
+                ref={winnersScrollRef}
+                className="game-themed-scroll min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-2 py-3"
+                style={{
+                  '--scroll-track': theme.scrollTrack,
+                  '--scroll-thumb': theme.scrollThumb,
+                  '--scroll-thumb-hover': theme.scrollThumbHover,
+                  '--scroll-border': theme.scrollBorder,
+                }}
+              >
+                {isLoadingResults || winnerFeed.length === 0 ? (
+                  <div
+                    className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed px-3 py-6 text-center"
+                    style={{ background: theme.card, borderColor: theme.border }}
+                  >
+                    <span
+                      className="h-6 w-6 animate-spin rounded-full border-2 border-t-transparent"
+                      style={{ borderColor: heroPalette.primary, borderTopColor: 'transparent' }}
                     />
-                  ) : activeHeroSlide.type === 'ruleta' ? (
-                    <div className="relative h-[92%] w-[96%] overflow-hidden rounded-[28px] border border-[#d7dce4] bg-white shadow-[0_20px_60px_rgba(3,8,20,0.24)]">
-                      <div
-                        className="absolute inset-0 bg-white"
-                        style={{ backgroundImage: 'none' }}
-                      />
-                      <div className="relative z-10 flex h-full w-full items-center justify-center p-4">
-                        <img
-                          src={activeHeroSlide.image}
-                          alt={activeHeroSlide.title}
-                          className="h-full w-full object-contain"
-                          loading="lazy"
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      className="relative h-[92%] w-[96%] overflow-hidden rounded-[28px] border border-white/20 bg-black shadow-[0_28px_80px_rgba(3,8,20,0.62)]"
-                      style={{
-                        boxShadow: `0 28px 80px ${heroPalette.primary}33`,
-                      }}
-                    >
-                      <div
-                        className="absolute inset-0"
-                        style={{
-                          backgroundImage: `linear-gradient(135deg, ${heroPalette.primary}22 0%, ${heroPalette.secondary}12 100%), url("${activeHeroSlide.image}")`,
-                          backgroundPosition: 'center',
-                          backgroundRepeat: 'no-repeat',
-                          backgroundSize: 'cover, contain',
-                        }}
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/35" />
-                      <div className="relative z-10 flex h-full flex-col">
-                        <div className="flex items-center justify-between gap-3 px-4 py-3 text-white/90">
-                          <div>
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-white/70">
-                              {activeHeroSlide.title}
-                            </p>
-                            <p className="font-heading text-lg uppercase text-white">{selectedGame?.name}</p>
+                    <p className="font-heading text-xs uppercase tracking-[0.12em] text-white/80">
+                      Cargando resultados...
+                    </p>
+                  </div>
+                ) : (
+                  winnerFeed.map((item, index) => {
+                    const winnerImageSources = resolveWinnerAnimalImageSources(selectedGame, item.number, item.name)
+                    const winnerImageSource = winnerImageSources[0]
+                    const winnerNumberLabel = String(item.number).padStart(
+                      selectedGame?.assets?.animalitoDigits || 2,
+                      '0',
+                    )
+                    const itemKey = `winner-${selectedGame?.id || 'game'}-${item.number}-${item.time}-${index}`
+
+                    if (isTrioActivo) {
+                      const cleanTriple = winnerNumberLabel.replace(/\D/g, '').padStart(3, '0').slice(-3)
+                      const trioDigits = [
+                        Number(cleanTriple[0]) || 0,
+                        Number(cleanTriple[1]) || 0,
+                        Number(cleanTriple[2]) || 0,
+                      ]
+
+                      return (
+                        <button
+                          key={itemKey}
+                          type="button"
+                          onClick={() => handleSelectGame(currentGame || game?.id)}
+                          className={`w-full rounded-md border px-2.5 py-2 text-left transition ${index === 0
+                            ? 'border-[#f5c542] bg-white/20 shadow-[0_0_18px_rgba(245,197,66,0.22)]'
+                            : 'border-white/20 bg-white/10'
+                            }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            {/* Mini rodillo 3D con los 3 animalitos (0-9) de Lotto Activo */}
+                            <div className="relative flex shrink-0 items-center">
+                              <span
+                                className="h-16 w-2 shrink-0 rounded-l-lg border border-[#fef08a]"
+                                style={{
+                                  background:
+                                    'linear-gradient(180deg, #78350f 0%, #f59e0b 20%, #fef08a 50%, #d97706 80%, #451a03 100%)',
+                                }}
+                              />
+                              <div
+                                className="relative grid h-16 w-[162px] grid-cols-3 overflow-hidden border-y-2 border-[#fbbf24] shadow-md"
+                                style={{
+                                  background:
+                                    'linear-gradient(180deg, #050505 0%, #1c1c1c 22%, #262626 50%, #171717 78%, #040404 100%)',
+                                }}
+                              >
+                                <div
+                                  className="pointer-events-none absolute inset-0 z-10"
+                                  style={{
+                                    background:
+                                      'linear-gradient(180deg, rgba(0,0,0,0.65) 0%, rgba(255,255,255,0.06) 24%, rgba(253,224,71,0.08) 50%, rgba(255,255,255,0.04) 76%, rgba(0,0,0,0.7) 100%)',
+                                  }}
+                                />
+                                {trioDigits.map((digit, colIdx) => (
+                                  <div
+                                    key={`${itemKey}-d-${colIdx}`}
+                                    className="relative flex h-full items-center justify-center p-0.5"
+                                    style={{
+                                      borderRight: colIdx < 2 ? '2px solid #d97706' : 'none',
+                                    }}
+                                  >
+                                    <img
+                                      src={`/mock-api/games/lotto-activo/animalitos/${digit}.png`}
+                                      alt={`Dígito ${digit}`}
+                                      className="h-[54px] w-[54px] object-contain"
+                                      loading="lazy"
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                              <span
+                                className="h-16 w-2 shrink-0 rounded-r-lg border border-[#fef08a]"
+                                style={{
+                                  background:
+                                    'linear-gradient(180deg, #78350f 0%, #f59e0b 20%, #fef08a 50%, #d97706 80%, #451a03 100%)',
+                                }}
+                              />
+                            </div>
+
+                            {/* Numero triple en placa dorada y hora AM/PM */}
+                            <div className="min-w-0 flex-1 text-right">
+                              <span className="inline-flex items-center justify-center rounded-lg border border-[#fde047]/80 bg-black/75 px-2.5 py-1 font-heading text-2xl leading-none tracking-[0.14em] text-[#fde047] shadow-[0_0_12px_rgba(245,197,66,0.3)]">
+                                {cleanTriple}
+                              </span>
+                              <p className="mt-1.5 font-heading text-sm text-white/75">{item.time}</p>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-1">
-                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: heroPalette.primary }} />
-                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: heroPalette.secondary }} />
-                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: heroPalette.accent }} />
+                        </button>
+                      )
+                    }
+
+                    return (
+                      <button
+                        key={itemKey}
+                        type="button"
+                        onClick={() => handleSelectGame(currentGame || game?.id)}
+                        className={`w-full rounded-md border px-2 py-2 text-left transition ${index === 0
+                          ? 'border-[#f5c542] bg-white/20'
+                          : 'border-white/20 bg-white/10'
+                          }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="relative inline-flex h-20 w-20 shrink-0 items-center justify-center">
+                            {winnerImageSource ? (
+                              <img
+                                key={`img-${itemKey}-${winnerImageSource}`}
+                                src={winnerImageSource}
+                                alt={item.name || `Ganador ${winnerNumberLabel}`}
+                                className="absolute inset-0 h-full w-full object-contain drop-shadow-[0_0_6px_rgba(245,197,66,0.9)] drop-shadow-[0_0_14px_rgba(245,197,66,0.55)]"
+                                data-fallback-index="0"
+                                loading="lazy"
+                                onError={(event) => {
+                                  const currentIndex = Number(event.currentTarget.dataset.fallbackIndex || '0')
+                                  const nextIndex = currentIndex + 1
+                                  const nextSource = winnerImageSources[nextIndex]
+
+                                  if (nextSource) {
+                                    event.currentTarget.dataset.fallbackIndex = String(nextIndex)
+                                    event.currentTarget.src = nextSource
+                                    return
+                                  }
+
+                                  event.currentTarget.style.display = 'none'
+                                }}
+                              />
+                            ) : null}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1">
+                              <div className="flex min-w-0 items-center gap-1">
+                                <p
+                                  className="max-w-[13rem] truncate font-heading text-xl uppercase leading-none text-white sm:max-w-[15rem] sm:text-2xl"
+                                  title={isTrioActivo ? winnerNumberLabel : item.name}
+                                >
+                                  {isTrioActivo ? winnerNumberLabel : item.name}
+                                </p>
+                                {!isTrioActivo ? (
+                                  <span
+                                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md font-heading text-base leading-none text-white sm:h-9 sm:w-9 sm:text-lg"
+                                    style={{ backgroundColor: heroPalette.primary }}
+                                  >
+                                    {winnerNumberLabel}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                            <p className="mt-1 font-heading text-base text-white/65">{item.time}</p>
                           </div>
                         </div>
+                      </button>
+                    )
+                  }))}
+              </div>
 
-                        <div className="flex flex-1 items-center justify-center px-4 pb-4">
+              <div className="shrink-0 border-t px-3 py-4" style={{ borderColor: theme.border }}>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em]" style={{ color: theme.accent }}>
+                  Servidor activo
+                </p>
+              </div>
+            </aside>
+
+            <main className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+              <section className="relative min-h-[300px] flex-1 overflow-hidden">
+                {heroSlides.length > 0 && heroSlides[0].type === 'ad' ? (
+                  <AdBannerCarousel
+                    slides={heroSlides}
+                    selectedGameId={selectedGame?.id}
+                    accentColor={theme.accent}
+                    backgroundImage={heroBackground}
+                    minDurationMs={syncMeta.adMinDurationMs}
+                    maxDurationMs={syncMeta.adMaxDurationMs}
+                  />
+                ) : activeHeroSlide ? (
+                  <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundImage: heroBackground }}>
+                    {activeHeroSlide.type === 'ad' ? (
+                      <img
+                        src={activeHeroSlide.image}
+                        alt={activeHeroSlide.title}
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : activeHeroSlide.type === 'ruleta' ? (
+                      <div className="relative h-[92%] w-[96%] overflow-hidden rounded-[28px] border border-[#d7dce4] bg-white shadow-[0_20px_60px_rgba(3,8,20,0.24)]">
+                        <div
+                          className="absolute inset-0 bg-white"
+                          style={{ backgroundImage: 'none' }}
+                        />
+                        <div className="relative z-10 flex h-full w-full items-center justify-center p-4">
                           <img
                             src={activeHeroSlide.image}
                             alt={activeHeroSlide.title}
-                            className="max-h-full max-w-full rounded-2xl border border-white/10 bg-black/10 object-contain shadow-2xl h-[88%]"
+                            className="h-full w-full object-contain"
                             loading="lazy"
                           />
                         </div>
-
-                        {activeHeroSlide.type === 'tabloide' ? (
-                          <div className="border-t border-white/10 bg-black/35 px-4 py-3 text-white/90 backdrop-blur-sm">
-                            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/70">
-                              Tabloide activo
-                            </p>
-                            <p className="mt-1 text-sm text-white/85">
-                              Se muestra dentro de la sección de publicidad intercalada.
-                            </p>
-                          </div>
-                        ) : null}
                       </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(81,147,141,0.38),transparent_25%),radial-gradient(circle_at_85%_65%,rgba(246,243,233,0.88),transparent_24%),linear-gradient(180deg,#335969_0%,#9eb4c1_100%)]" />
-              )}
+                    ) : (
+                      <div
+                        className="relative h-[92%] w-[96%] overflow-hidden rounded-[28px] border border-white/20 bg-black shadow-[0_28px_80px_rgba(3,8,20,0.62)]"
+                        style={{
+                          boxShadow: `0 28px 80px ${heroPalette.primary}33`,
+                        }}
+                      >
+                        <div
+                          className="absolute inset-0"
+                          style={{
+                            backgroundImage: `linear-gradient(135deg, ${heroPalette.primary}22 0%, ${heroPalette.secondary}12 100%), url("${activeHeroSlide.image}")`,
+                            backgroundPosition: 'center',
+                            backgroundRepeat: 'no-repeat',
+                            backgroundSize: 'cover, contain',
+                          }}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/35" />
+                        <div className="relative z-10 flex h-full flex-col">
+                          <div className="flex items-center justify-between gap-3 px-4 py-3 text-white/90">
+                            <div>
+                              <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-white/70">
+                                {activeHeroSlide.title}
+                              </p>
+                              <p className="font-heading text-lg uppercase text-white">{selectedGame?.name}</p>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: heroPalette.primary }} />
+                              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: heroPalette.secondary }} />
+                              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: heroPalette.accent }} />
+                            </div>
+                          </div>
 
-              {winnerVideoPlayback ? (
-                <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#0b1220]/45 backdrop-blur-[2px]">
-                  <div
-                    className={`relative h-[94%] w-[30%] overflow-hidden rounded-[28px] border border-white/20 bg-black shadow-[0_28px_80px_rgba(3,8,20,0.62)] transition-all duration-300 ease-out ${winnerModalClassName}`}
-                  >
-                    <video
-                      key={winnerVideoPlayback.key}
-                      src={winnerVideoPlayback.src}
-                      className="winner-video-el pointer-events-none h-full w-full object-contain"
-                      autoPlay
-                      muted
-                      playsInline
-                      controls={false}
-                      tabIndex={-1}
-                      disablePictureInPicture
-                      controlsList="nodownload noplaybackrate noremoteplayback"
-                      onEnded={handleWinnerVideoEnded}
-                      onError={handleWinnerVideoError}
-                    />
+                          <div className="flex flex-1 items-center justify-center px-4 pb-4">
+                            <img
+                              src={activeHeroSlide.image}
+                              alt={activeHeroSlide.title}
+                              className="max-h-full max-w-full rounded-2xl border border-white/10 bg-black/10 object-contain shadow-2xl h-[88%]"
+                              loading="lazy"
+                            />
+                          </div>
+
+                          {activeHeroSlide.type === 'tabloide' ? (
+                            <div className="border-t border-white/10 bg-black/35 px-4 py-3 text-white/90 backdrop-blur-sm">
+                              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/70">
+                                Tabloide activo
+                              </p>
+                              <p className="mt-1 text-sm text-white/85">
+                                Se muestra dentro de la sección de publicidad intercalada.
+                              </p>
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              ) : null}
-            </section>
+                ) : (
+                  <div className="absolute inset-0" style={{ backgroundImage: heroBackground }} />
+                )}
+
+                {revealEvent ? (
+                  <ResultRevealOverlay
+                    key={revealEvent.key}
+                    winner={revealEvent.winner}
+                    game={visualGames.find((item) => item.id === revealEvent.gameId) || selectedGame}
+                    theme={GAME_THEMES[revealEvent.gameId] || theme}
+                    digits={(visualGames.find((item) => item.id === revealEvent.gameId) || selectedGame)?.assets?.animalitoDigits || 2}
+                    getImageSources={getRevealImageSources}
+                    onDone={handleRevealDone}
+                  />
+                ) : null}
+
+                {winnerVideoPlayback ? (
+                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#0b1220]/45 backdrop-blur-[2px]">
+                    <div
+                      className={`relative h-[94%] w-[30%] overflow-hidden rounded-[28px] border border-white/20 bg-black shadow-[0_28px_80px_rgba(3,8,20,0.62)] transition-all duration-300 ease-out ${winnerModalClassName}`}
+                    >
+                      <video
+                        key={winnerVideoPlayback.key}
+                        src={winnerVideoPlayback.src}
+                        className="winner-video-el pointer-events-none h-full w-full object-contain"
+                        autoPlay
+                        muted
+                        playsInline
+                        controls={false}
+                        tabIndex={-1}
+                        disablePictureInPicture
+                        controlsList="nodownload noplaybackrate noremoteplayback"
+                        onEnded={handleWinnerVideoEnded}
+                        onError={handleWinnerVideoError}
+                      />
+                    </div>
+                  </div>
+                ) : null}
+              </section>
+            </main>
 
             {!isTrioActivo ? (
-              <section className="border-t border-[#d8dde6] bg-[#f8fafc] px-2">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="font-heading text-xs uppercase tracking-[0.15em] text-[#32485f]">
-                    Pano de jugadas
-                  </p>
-                  <div className="inline-flex items-center gap-2 rounded-full border border-[#cad3df] bg-white px-3 py-1">
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#4a5c73]">
-                      Estado:
-                    </span>
-                    <span className="rounded-full bg-[#d7f0de] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#247549]">
-                      Apuestas abiertas
-                    </span>
-                  </div>
-                </div>
-
-                <div className="h-[30vh] overflow-hidden rounded-md border border-[#cfd6e0] bg-[#f5f7fb] p-1">
+              <aside
+                className="flex min-h-0 min-w-0 flex-col overflow-hidden border-l"
+                style={{ background: theme.sidebar, borderColor: theme.border }}
+              >
+                <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-0.5">
                   <img
                     src={gamePanoImage}
-                    alt="Pano de jugadas Lotto Activo"
-                    className="block h-full w-full rounded-sm object-center"
+                    alt={`Paño de jugadas ${selectedGame?.name || 'Lotto Activo'}`}
+                    className="block h-full w-full object-fill"
                     loading="lazy"
                   />
                 </div>
-              </section>
+              </aside>
             ) : null}
-          </main>
-        </div>
+          </div>
         )}
       </div>
     </Panel>

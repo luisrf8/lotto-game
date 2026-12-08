@@ -227,7 +227,7 @@ export const getApiMonitorSnapshot = () => cloneMonitorState()
 
 export const subscribeApiMonitor = (listener) => {
   if (typeof listener !== 'function') {
-    return () => {}
+    return () => { }
   }
 
   monitorListeners.add(listener)
@@ -273,8 +273,8 @@ const createAnimalitoImageResolver = (basePath, options = {}) => {
 
 const GAME_ASSETS = {
   [GAME_IDS.LOTTO_ACTIVO]: {
-    logo: '/mock-api/games/lotto-activo/logo/logo.webp',
-    pano: '/mock-api/games/lotto-activo/pano/pano.png',
+    logo: '/mock-api/games/lotto-activo/logo/logo-circular.png',
+    pano: '/mock-api/games/lotto-activo/pano/pano-vertical.png?v=2',
     animalitoDigits: 2,
     animalitoImageResolver: createAnimalitoImageResolver('/mock-api/games/lotto-activo/animalitos', {
       digits: 2,
@@ -282,8 +282,8 @@ const GAME_ASSETS = {
     }),
   },
   [GAME_IDS.LOTTO_INTER]: {
-    logo: '/mock-api/games/lotto-internacional/logo/logo.webp',
-    pano: '/mock-api/games/lotto-internacional/pano/pano.png',
+    logo: '/mock-api/games/lotto-internacional/logo/logo-circular.png',
+    pano: '/mock-api/games/lotto-internacional/pano/pano-vertical.png?v=2',
     animalitoDigits: 2,
     animalitoImageResolver: createAnimalitoImageResolver(
       '/mock-api/games/lotto-internacional/animalitos',
@@ -294,8 +294,8 @@ const GAME_ASSETS = {
     ),
   },
   [GAME_IDS.PATRONUS]: {
-    logo: '/mock-api/games/patronus/logo/logo.png',
-    pano: '/mock-api/games/patronus/pano/pano.png',
+    logo: '/mock-api/games/patronus/logo/logo-circular.png',
+    pano: '/mock-api/games/patronus/pano/pano-vertical.png?v=2',
     ruleta: '/mock-api/games/patronus/ruleta/ruleta.png',
     tabloide: ['/mock-api/games/patronus/tabloide/tabloide.png', '/mock-api/games/patronus/tabloide/tabloide2.png'],
     animalitoDigits: 2,
@@ -446,7 +446,7 @@ const buildPatronusPayload = () => ({
   name: 'Patronus',
   streamLabel: 'Canal Patronus',
   animalitos: buildPatronusAnimalitos(),
-  lastResults: buildPatronusAnimalitos().slice(0, 3),
+  lastResults: [],
 })
 
 const buildTrioPayload = () => ({
@@ -454,7 +454,7 @@ const buildTrioPayload = () => ({
   name: 'Trio Activo',
   streamLabel: 'Canal Trio',
   animalitos: buildTrioAnimalitos(),
-  lastResults: buildTrioAnimalitos().slice(0, 3),
+  lastResults: [],
 })
 
 const normalizeApiEntries = (payload) => {
@@ -601,10 +601,10 @@ const normalizeOfficialResults = ({ entries, animalitos, digits = 2 }) => {
     const animalObj = matchedAnimal
       ? { ...matchedAnimal }
       : {
-          number: normalizedNumber,
-          name: entryName || `Resultado ${String(normalizedNumber).padStart(digits, '0')}`,
-          icon: digits >= 3 ? '🎲' : '🐾',
-        }
+        number: normalizedNumber,
+        name: entryName || `Resultado ${String(normalizedNumber).padStart(digits, '0')}`,
+        icon: digits >= 3 ? '🎲' : '🐾',
+      }
 
     if (entryName) {
       animalObj.name = entryName
@@ -776,6 +776,28 @@ const executeOfficialApiRequest = async ({
       error: `API oficial devolvio ${response.status}`,
     })
     throw new Error(`API oficial devolvio ${response.status}`)
+  }
+
+  const contentType = response.headers.get('content-type') || ''
+  if (!contentType.includes('application/json')) {
+    const errorText = `La API devolvio tipo '${contentType}' en vez de JSON. Si estas en produccion, verifica la configuracion del proxy inverso en Nginx.`
+    updateRequestMonitor({
+      monitorKey,
+      gameId,
+      type,
+      idgame,
+      status: 'error',
+      requestUrl,
+      requestLabel,
+      date: effectiveDate || 'hoy',
+      queuedAt,
+      sentAt,
+      completedAt: Date.now(),
+      waitMs,
+      durationMs: Date.now() - sentAt,
+      error: errorText,
+    })
+    throw new Error(errorText)
   }
 
   const payload = await response.json()
@@ -984,6 +1006,8 @@ const gameMap = mockGames.reduce((acc, game) => {
   return acc
 }, {})
 
+const lastSuccessfulOfficialResultsByGame = {}
+
 export const fetchGamePayload = async (gameId) => {
   const game = gameMap[gameId]
 
@@ -999,9 +1023,22 @@ export const fetchGamePayload = async (gameId) => {
 
   try {
     officialLastResults = await fetchOfficialApiResults(game.id, animalitos, digits)
+    if (Array.isArray(officialLastResults) && officialLastResults.length > 0) {
+      lastSuccessfulOfficialResultsByGame[game.id] = officialLastResults
+    }
   } catch {
-    officialLastResults = null
+    officialLastResults = lastSuccessfulOfficialResultsByGame[game.id] || null
   }
+
+  const resolvedResults =
+    officialLastResults && officialLastResults.length > 0
+      ? officialLastResults
+      : lastSuccessfulOfficialResultsByGame[game.id] &&
+        lastSuccessfulOfficialResultsByGame[game.id].length > 0
+        ? lastSuccessfulOfficialResultsByGame[game.id]
+        : Array.isArray(payload.lastResults)
+          ? payload.lastResults
+          : []
 
   return {
     ...game,
@@ -1010,11 +1047,6 @@ export const fetchGamePayload = async (gameId) => {
     id: game.id,
     name: payload.name || game.name,
     streamLabel: payload.streamLabel || game.streamLabel,
-    lastResults:
-      officialLastResults && officialLastResults.length > 0
-        ? officialLastResults
-        : Array.isArray(payload.lastResults)
-          ? payload.lastResults
-          : [],
+    lastResults: resolvedResults,
   }
 }
