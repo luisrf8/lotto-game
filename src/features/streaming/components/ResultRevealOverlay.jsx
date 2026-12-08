@@ -38,20 +38,20 @@ const SUNBURST_COLORS_BY_GAME = {
   },
 }
 
-const SPARKS = Array.from({ length: 24 }, (_, index) => ({
+const SPARKS = Array.from({ length: 10 }, (_, index) => ({
   id: index,
-  left: `${4 + ((index * 4.1) % 92)}%`,
-  delay: `${(index % 7) * 0.16}s`,
-  duration: `${1.5 + (index % 4) * 0.35}s`,
+  left: `${6 + ((index * 9.1) % 88)}%`,
+  delay: `${(index % 5) * 0.24}s`,
+  duration: `${1.8 + (index % 3) * 0.4}s`,
 }))
 
-const COINS = Array.from({ length: 28 }, (_, index) => ({
+const COINS = Array.from({ length: 14 }, (_, index) => ({
   id: index,
-  left: `${3 + ((index * 3.45) % 94)}%`,
-  delay: `${(index % 9) * 0.22}s`,
-  duration: `${2.1 + (index % 5) * 0.38}s`,
-  size: 26 + (index % 4) * 6,
-  spinDuration: `${0.9 + (index % 4) * 0.25}s`,
+  left: `${4 + ((index * 6.9) % 92)}%`,
+  delay: `${(index % 7) * 0.28}s`,
+  duration: `${2.4 + (index % 4) * 0.42}s`,
+  size: 28 + (index % 3) * 6,
+  spinDuration: `${1.1 + (index % 3) * 0.28}s`,
 }))
 
 // Animalitos de Lotto Activo del 0 al 9 para los 3 rodillos de Trio Activo
@@ -93,13 +93,15 @@ const RealisticFireworksCanvas = ({ active }) => {
     if (!ctx) return
 
     let animationFrameId = null
-    let width = (canvas.width = canvas.offsetWidth || window.innerWidth)
-    let height = (canvas.height = canvas.offsetHeight || window.innerHeight)
+    // Resolucion interna al 45% (escalada suave por GPU) + tope 30 FPS para maxima fluidez en Android TV
+    const SCALE = 0.45
+    let width = (canvas.width = Math.max(320, Math.round((canvas.offsetWidth || 1728) * SCALE)))
+    let height = (canvas.height = Math.max(180, Math.round((canvas.offsetHeight || 972) * SCALE)))
 
     const handleResize = () => {
       if (!canvas) return
-      width = canvas.width = canvas.offsetWidth || window.innerWidth
-      height = canvas.height = canvas.offsetHeight || window.innerHeight
+      width = canvas.width = Math.max(320, Math.round((canvas.offsetWidth || 1728) * SCALE))
+      height = canvas.height = Math.max(180, Math.round((canvas.offsetHeight || 972) * SCALE))
     }
 
     window.addEventListener('resize', handleResize)
@@ -107,14 +109,19 @@ const RealisticFireworksCanvas = ({ active }) => {
     const palettes = ['#fde047', '#38bdf8', '#f472b6', '#4ade80', '#fb923c', '#c084fc', '#ffffff']
     const rockets = []
     const sparks = []
+    const MAX_SPARKS = 140
+    const MAX_ROCKETS = 2
+    const FRAME_INTERVAL_MS = 32 // ~30 FPS constantes sin saturar GPU Mali de Smart TV
 
     const createExplosion = (x, y, baseColor) => {
-      const rayCount = 46 + Math.floor(Math.random() * 24)
+      const available = MAX_SPARKS - sparks.length
+      if (available <= 6) return
+      const rayCount = Math.min(available, 24 + Math.floor(Math.random() * 10))
       const secondaryColor = palettes[Math.floor(Math.random() * palettes.length)]
 
       for (let i = 0; i < rayCount; i += 1) {
-        const angle = (Math.PI * 2 * i) / rayCount + (Math.random() - 0.5) * 0.08
-        const speed = 2.6 + Math.random() * 5.8
+        const angle = (Math.PI * 2 * i) / rayCount + (Math.random() - 0.5) * 0.1
+        const speed = (2.8 + Math.random() * 5.2) * SCALE * 2
         const color = i % 5 === 0 ? '#ffffff' : i % 2 === 0 ? baseColor : secondaryColor
         const rgb = hexToRgb(color)
 
@@ -125,27 +132,28 @@ const RealisticFireworksCanvas = ({ active }) => {
           prevY: y,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
-          gravity: 0.055,
-          drag: 0.972,
+          gravity: 0.095 * SCALE * 2,
+          drag: 0.948,
           alpha: 1,
-          decay: 0.011 + Math.random() * 0.009,
-          lineWidth: 1.6 + Math.random() * 1.4,
+          decay: 0.024 + Math.random() * 0.016,
+          lineWidth: 1.4 + Math.random() * 0.9,
           rgb,
         })
       }
     }
 
     const launchRocket = () => {
-      const startX = width * (0.12 + Math.random() * 0.76)
-      const targetY = height * (0.14 + Math.random() * 0.42)
+      if (rockets.length >= MAX_ROCKETS) return
+      const startX = width * (0.14 + Math.random() * 0.72)
+      const targetY = height * (0.15 + Math.random() * 0.38)
       const color = palettes[Math.floor(Math.random() * palettes.length)]
       rockets.push({
         x: startX,
-        y: height + 10,
+        y: height + 6,
         prevX: startX,
-        prevY: height + 10,
+        prevY: height + 6,
         vx: (Math.random() - 0.5) * 1.4,
-        vy: -(9.5 + Math.random() * 3.5),
+        vy: -(11 + Math.random() * 3.5) * SCALE * 2,
         targetY,
         color,
         rgb: hexToRgb(color),
@@ -153,21 +161,25 @@ const RealisticFireworksCanvas = ({ active }) => {
     }
 
     // Estallidos iniciales inmediatos al revelar el ganador
-    createExplosion(width * 0.2, height * 0.28, '#fde047')
-    createExplosion(width * 0.8, height * 0.26, '#38bdf8')
-    createExplosion(width * 0.5, height * 0.2, '#f472b6')
+    createExplosion(width * 0.22, height * 0.28, '#fde047')
+    createExplosion(width * 0.78, height * 0.26, '#38bdf8')
 
     let lastLaunch = performance.now()
+    let lastFrame = 0
 
     const render = (now) => {
+      animationFrameId = requestAnimationFrame(render)
+      if (now - lastFrame < FRAME_INTERVAL_MS) return
+      lastFrame = now
+
       ctx.globalCompositeOperation = 'destination-out'
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.24)'
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)'
       ctx.fillRect(0, 0, width, height)
       ctx.globalCompositeOperation = 'lighter'
+      ctx.lineCap = 'round'
 
-      if (now - lastLaunch > 520) {
+      if (now - lastLaunch > 920) {
         launchRocket()
-        if (Math.random() > 0.45) launchRocket()
         lastLaunch = now
       }
 
@@ -177,17 +189,16 @@ const RealisticFireworksCanvas = ({ active }) => {
         r.prevY = r.y
         r.x += r.vx
         r.y += r.vy
-        r.vy += 0.12
+        r.vy += 0.22 * SCALE * 2
 
         ctx.beginPath()
         ctx.moveTo(r.prevX, r.prevY)
         ctx.lineTo(r.x, r.y)
         ctx.strokeStyle = `rgba(${r.rgb.r}, ${r.rgb.g}, ${r.rgb.b}, 0.95)`
-        ctx.lineWidth = 2.4
-        ctx.lineCap = 'round'
+        ctx.lineWidth = 1.8
         ctx.stroke()
 
-        if (r.y <= r.targetY || r.vy >= -1) {
+        if (r.y <= r.targetY || r.vy >= -0.8) {
           createExplosion(r.x, r.y, r.color)
           rockets.splice(i, 1)
         }
@@ -203,28 +214,19 @@ const RealisticFireworksCanvas = ({ active }) => {
         p.y += p.vy
         p.alpha -= p.decay
 
-        if (p.alpha <= 0.02) {
+        if (p.alpha <= 0.04) {
           sparks.splice(i, 1)
           continue
         }
 
-        // Trazo lineal luminoso
+        // Trazo lineal luminoso ligero (1 sola llamada de dibujo por chispa)
         ctx.beginPath()
         ctx.moveTo(p.prevX, p.prevY)
-        ctx.lineTo(p.x - p.vx * 1.6, p.y - p.vy * 1.6)
+        ctx.lineTo(p.x - p.vx * 1.45, p.y - p.vy * 1.45)
         ctx.strokeStyle = `rgba(${p.rgb.r}, ${p.rgb.g}, ${p.rgb.b}, ${p.alpha})`
         ctx.lineWidth = p.lineWidth
-        ctx.lineCap = 'round'
         ctx.stroke()
-
-        // Punta brillante del rayo
-        ctx.beginPath()
-        ctx.arc(p.x, p.y, p.lineWidth * 0.65, 0, Math.PI * 2)
-        ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`
-        ctx.fill()
       }
-
-      animationFrameId = requestAnimationFrame(render)
     }
 
     animationFrameId = requestAnimationFrame(render)
@@ -268,6 +270,12 @@ const TrioSlotMachineRoller = ({ targetNumberLabel }) => {
   ])
 
   useEffect(() => {
+    // Precarga los 10 animalitos (0-9) para que el giro del rodillo nunca parpadee ni se trabe en TV
+    TRIO_REEL_DIGITS.forEach((item) => {
+      const img = new Image()
+      img.src = item.image
+    })
+
     let cancelled = false
     const startAt = Date.now()
 
@@ -292,7 +300,7 @@ const TrioSlotMachineRoller = ({ targetNumberLabel }) => {
       if (elapsed >= stopTimes[2] + 120) {
         clearInterval(interval)
       }
-    }, 70)
+    }, 85)
 
     return () => {
       cancelled = true
@@ -302,12 +310,12 @@ const TrioSlotMachineRoller = ({ targetNumberLabel }) => {
 
   return (
     <div className="trio-machine-float relative z-10 flex w-full max-w-[1040px] items-center justify-center px-2 py-2">
-      {/* Resplandor dorado trasero del cilindro */}
+      {/* Resplandor dorado trasero del cilindro (gradiente puro sin blur GPU costoso) */}
       <div
-        className="pointer-events-none absolute inset-x-6 inset-y-0 rounded-full opacity-80 blur-3xl"
+        className="pointer-events-none absolute -inset-6 rounded-full opacity-75"
         style={{
           background:
-            'radial-gradient(circle, rgba(253,224,71,0.85) 0%, rgba(217,119,6,0.5) 55%, transparent 78%)',
+            'radial-gradient(ellipse at center, rgba(253,224,71,0.55) 0%, rgba(217,119,6,0.28) 45%, transparent 72%)',
         }}
       />
 
@@ -544,17 +552,17 @@ export const ResultRevealOverlay = ({ winner, game, theme, getImageSources, digi
   return (
     <div className="result-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/80">
       <div
-        className="result-expand-center relative flex h-[90vh] w-[90vw] flex-col items-center justify-between overflow-hidden rounded-[36px] border-2 px-6 py-8 text-center"
+        className="result-expand-center relative flex h-[90%] w-[90%] flex-col items-center justify-between overflow-hidden rounded-[36px] border-2 px-6 py-8 text-center"
         style={{
           borderColor: palette.border,
           boxShadow: `0 0 90px ${palette.glow}, inset 0 0 60px rgba(0,0,0,0.65)`,
           backgroundColor: palette.raySecondary,
         }}
       >
-        {/* Rayos radiales giratorios al color del juego */}
+        {/* Rayos radiales giratorios al color del juego (textura 1100px escalada por GPU = 5.6x mas ligera) */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
           <div
-            className="result-sunburst-spin h-[185vmax] w-[185vmax] shrink-0 opacity-90"
+            className="result-sunburst-spin h-[1120px] w-[1120px] shrink-0 opacity-90"
             style={{ backgroundImage: sunburstGradient }}
           />
           <div
@@ -667,15 +675,11 @@ export const ResultRevealOverlay = ({ winner, game, theme, getImageSources, digi
           <div
             className={`relative z-10 flex h-[54%] min-h-[200px] aspect-square items-center justify-center ${isReveal ? 'result-pop' : 'result-shake'
               }`}
-            style={{
-              filter: `drop-shadow(0 0 ${isReveal ? 38 : 18}px rgba(0,0,0,0.85)) drop-shadow(0 0 ${isReveal ? 28 : 14
-                }px ${theme?.accent || '#f5c542'})`,
-            }}
           >
             <div
-              className="pointer-events-none absolute inset-[-8%] rounded-full opacity-75 blur-2xl"
+              className="pointer-events-none absolute inset-[-14%] rounded-full opacity-80"
               style={{
-                background: `radial-gradient(circle, rgba(255,255,255,0.85) 0%, ${palette.rayPrimary} 55%, transparent 75%)`,
+                background: `radial-gradient(circle, rgba(255,255,255,0.8) 0%, ${palette.rayPrimary} 42%, transparent 72%)`,
               }}
             />
             <AnimalFace
@@ -688,9 +692,9 @@ export const ResultRevealOverlay = ({ winner, game, theme, getImageSources, digi
 
         {/* Parte inferior: SOLO LOS NUMEROS para Trio Activo, o Nombre + Numero para los demas */}
         {isTrio ? (
-          <div className="relative z-10 flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-[#fde047] bg-black/80 px-10 py-3 shadow-[0_0_35px_rgba(245,197,66,0.55)] backdrop-blur-md">
+          <div className="relative z-10 flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-[#fde047] bg-black/85 px-10 py-3 shadow-[0_0_28px_rgba(245,197,66,0.45)]">
             <span
-              className={`font-heading text-5xl tracking-[0.24em] text-[#fde047] drop-shadow-[0_4px_14px_rgba(0,0,0,0.95)] md:text-7xl ${isReveal ? 'result-pop' : ''
+              className={`font-heading text-5xl tracking-[0.24em] text-[#fde047] md:text-7xl ${isReveal ? 'result-pop' : ''
                 }`}
             >
               {isReveal ? winnerTripleLabel : '· · ·'}
@@ -702,9 +706,9 @@ export const ResultRevealOverlay = ({ winner, game, theme, getImageSources, digi
             ) : null}
           </div>
         ) : (
-          <div className="relative z-10 flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/25 bg-black/65 px-6 py-3 backdrop-blur-md">
+          <div className="relative z-10 flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/25 bg-black/82 px-6 py-3">
             <div className="flex flex-wrap items-center justify-center gap-4">
-              <span className="font-heading text-4xl uppercase tracking-[0.06em] text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.9)] md:text-6xl">
+              <span className="font-heading text-4xl uppercase tracking-[0.06em] text-white md:text-6xl">
                 {isReveal ? shown?.name || numberLabel : '· · ·'}
               </span>
               {isReveal ? (

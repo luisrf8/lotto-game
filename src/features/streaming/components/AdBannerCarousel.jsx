@@ -104,6 +104,7 @@ export const AdBannerCarousel = ({
   backgroundImage,
   minDurationMs = MIN_AD_DURATION_MS,
   maxDurationMs = MAX_AD_DURATION_MS,
+  paused = false,
 }) => {
   // Clave estable basada en el contenido real de las publicidades (inmune a re-renders del polling)
   const slidesSignature = (Array.isArray(slides) ? slides : [])
@@ -206,7 +207,7 @@ export const AdBannerCarousel = ({
     }
   }, [selectedGameId, slidesSignature])
 
-  // Sincroniza play/pause de ambos slots: el activo reproduce, el standby queda pausado y precargado en 0s
+  // Sincroniza play/pause de ambos slots: el activo reproduce (salvo en pausa por modal ganador), el standby queda pausado en 0s
   useEffect(() => {
     const activeKey = activeSlot
     const standbyKey = activeSlot === 'A' ? 'B' : 'A'
@@ -216,12 +217,16 @@ export const AdBannerCarousel = ({
 
     if (activeEl && slots[activeKey]?.videoSrc && !videoFailedBySlot[activeKey]) {
       try {
-        if (activeEl.currentTime > 0.25 && activeEl.paused) {
-          activeEl.currentTime = 0
-        }
-        const playPromise = activeEl.play()
-        if (playPromise && typeof playPromise.catch === 'function') {
-          playPromise.catch(() => {})
+        if (paused) {
+          activeEl.pause()
+        } else {
+          if (activeEl.currentTime > 0.25 && activeEl.paused) {
+            activeEl.currentTime = 0
+          }
+          const playPromise = activeEl.play()
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {})
+          }
         }
       } catch {
         // Ignorar errores de reproduccion mientras termina de cargar
@@ -238,7 +243,7 @@ export const AdBannerCarousel = ({
         // Ignorar errores al resetear el video en standby
       }
     }
-  }, [activeSlot, isTransitioning, slots, videoFailedBySlot, getVideoRef])
+  }, [activeSlot, isTransitioning, slots, videoFailedBySlot, getVideoRef, paused])
 
   // Funcion unica y segura para avanzar al siguiente slide usando el slot pre-renderizado en 2do plano
   const advanceSlide = useCallback(() => {
@@ -338,7 +343,7 @@ export const AdBannerCarousel = ({
   // - Para videos (8s): espera a onEnded, con respaldo de seguridad a 10.5s si el navegador pausa/retrasa.
   // - Para imagenes estaticas: rota aleatoriamente entre 8 y 15 segundos.
   useEffect(() => {
-    if (slidesCount <= 1) return
+    if (slidesCount <= 1 || paused) return
 
     const waitMs = isActiveVideoActive ? VIDEO_SAFETY_DURATION_MS : slideDurationMs
     const timer = setTimeout(() => {
@@ -346,7 +351,7 @@ export const AdBannerCarousel = ({
     }, waitMs)
 
     return () => clearTimeout(timer)
-  }, [currentIndex, transitionCount, slideDurationMs, slidesCount, isActiveVideoActive, advanceSlide])
+  }, [currentIndex, transitionCount, slideDurationMs, slidesCount, isActiveVideoActive, advanceSlide, paused])
 
   // Monedita dorada brincando de vez en cuando (solo en slides de imagen estatica; los MP4 ya traen sus monedas 3D)
   useEffect(() => {
@@ -385,7 +390,7 @@ export const AdBannerCarousel = ({
     return <div className="absolute inset-0" style={{ backgroundImage }} />
   }
 
-  const showStaticImageFx = !isActiveVideoActive || !videoReadyBySlot[activeSlot]
+  const showStaticImageFx = !paused && (!isActiveVideoActive || !videoReadyBySlot[activeSlot])
 
   const renderSlot = (slotKey) => {
     const payload = slots[slotKey]

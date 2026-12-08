@@ -972,7 +972,7 @@ export const VideoPlayer = ({
       : 'scale-50 opacity-0 rotate-[4deg]'
 
   return (
-    <Panel className="h-screen w-full overflow-hidden !rounded-none !border-0 !bg-transparent !shadow-none">
+    <Panel className="h-full w-full overflow-hidden !rounded-none !border-0 !bg-transparent !shadow-none">
       <div className="relative flex h-full min-h-0 flex-col overflow-hidden text-white" style={{ backgroundImage: heroBackground }}>
         {isSwitchingGame && !revealEvent ? (
           <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-black/60 backdrop-blur-[2px]">
@@ -989,7 +989,7 @@ export const VideoPlayer = ({
           style={{ background: theme.header, borderColor: theme.border }}
         >
           <div className="flex flex-nowrap items-center justify-between gap-3">
-            <div className="relative w-[240px] md:w-[270px] xl:w-[304px]">
+            <div className="relative w-[304px] shrink-0">
               <button
                 ref={gameSelectorButtonRef}
                 type="button"
@@ -1050,7 +1050,7 @@ export const VideoPlayer = ({
 
             {waitingGameIds.length > 0 ? (
               <div
-                className="waiting-badge order-last flex items-center gap-2 rounded-full border px-4 py-1.5 lg:order-none"
+                className="waiting-badge flex items-center gap-2 rounded-full border px-4 py-1.5"
                 style={{ background: theme.card, borderColor: theme.accent, color: theme.accent }}
               >
                 <span className="flex items-end gap-[3px]" aria-hidden="true">
@@ -1061,7 +1061,7 @@ export const VideoPlayer = ({
                 <span className="waiting-text font-heading text-sm uppercase tracking-[0.14em]">
                   Esperando resultado
                 </span>
-                <span className="hidden text-xs font-semibold uppercase tracking-[0.1em] text-white/80 xl:inline">
+                <span className="inline text-xs font-semibold uppercase tracking-[0.1em] text-white/80">
                   {waitingGameNames.join(' · ')}
                 </span>
               </div>
@@ -1110,8 +1110,8 @@ export const VideoPlayer = ({
         ) : (
           <div
             className={`grid min-h-0 flex-1 gap-0 ${isTrioActivo
-              ? 'grid-cols-[256px_1fr] md:grid-cols-[286px_1fr] xl:grid-cols-[320px_1fr]'
-              : 'grid-cols-[256px_1fr_180px] md:grid-cols-[286px_1fr_210px] xl:grid-cols-[320px_1fr_240px]'
+              ? 'grid-cols-[320px_1fr]'
+              : 'grid-cols-[320px_1fr_240px]'
               }`}
           >
             <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden border-r" style={{ background: theme.sidebar, borderColor: theme.border }}>
@@ -1272,14 +1272,14 @@ export const VideoPlayer = ({
                             <div className="flex items-center gap-1">
                               <div className="flex min-w-0 items-center gap-1">
                                 <p
-                                  className="max-w-[13rem] truncate font-heading text-xl uppercase leading-none text-white sm:max-w-[15rem] sm:text-2xl"
+                                  className="max-w-[15rem] truncate font-heading text-2xl uppercase leading-none text-white"
                                   title={isTrioActivo ? winnerNumberLabel : item.name}
                                 >
                                   {isTrioActivo ? winnerNumberLabel : item.name}
                                 </p>
                                 {!isTrioActivo ? (
                                   <span
-                                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md font-heading text-base leading-none text-white sm:h-9 sm:w-9 sm:text-lg"
+                                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md font-heading text-lg leading-none text-white"
                                     style={{ backgroundColor: heroPalette.primary }}
                                   >
                                     {winnerNumberLabel}
@@ -1312,6 +1312,7 @@ export const VideoPlayer = ({
                     backgroundImage={heroBackground}
                     minDurationMs={syncMeta.adMinDurationMs}
                     maxDurationMs={syncMeta.adMaxDurationMs}
+                    paused={Boolean(revealEvent)}
                   />
                 ) : activeHeroSlide ? (
                   <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundImage: heroBackground }}>
