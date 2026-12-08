@@ -6,7 +6,7 @@ plugins {
 // Puedes sobreescribir la URL al compilar: ./gradlew assembleRelease -PAPP_URL=https://tu-dominio.com
 val configuredAppUrl: String =
     (project.findProperty("APP_URL") as? String)?.trim()?.takeIf { it.isNotEmpty() }
-        ?: "https://tu-dominio-lotto.com"
+        ?: "https://lottoactivo.amacruxlab.com"
 
 android {
     namespace = "com.lottoactivo.tv"
@@ -26,10 +26,27 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        create("release") {
+            val keystoreFile = rootProject.file("keystore/lotto-tv-release.jks")
+            if (keystoreFile.exists()) {
+                storeFile = keystoreFile
+                storePassword = (project.findProperty("RELEASE_STORE_PASSWORD") as? String) ?: "LottoActivoTV2026!"
+                keyAlias = (project.findProperty("RELEASE_KEY_ALIAS") as? String) ?: "lotto-tv"
+                keyPassword = (project.findProperty("RELEASE_KEY_PASSWORD") as? String) ?: "LottoActivoTV2026!"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = if (rootProject.file("keystore/lotto-tv-release.jks").exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

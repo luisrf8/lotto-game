@@ -28,3 +28,11 @@ dist-ssr
 .env.*
 !.env.example
 .vercel
+
+# Generated media exports and Android TV signing keys
+exports/
+android-tv/keystore/
+android-tv/local.properties
+android-tv/.gradle/
+android-tv/build/
+android-tv/app/build/
