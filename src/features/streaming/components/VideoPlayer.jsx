@@ -988,8 +988,8 @@ export const VideoPlayer = ({
           className="border-b px-2"
           style={{ background: theme.header, borderColor: theme.border }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative w-full lg:w-[304px]">
+          <div className="flex flex-nowrap items-center justify-between gap-3">
+            <div className="relative w-[240px] md:w-[270px] xl:w-[304px]">
               <button
                 ref={gameSelectorButtonRef}
                 type="button"
@@ -1109,7 +1109,9 @@ export const VideoPlayer = ({
           <ApiMonitorView />
         ) : (
           <div
-            className={`grid min-h-0 flex-1 gap-0 ${isTrioActivo ? 'lg:grid-cols-[320px_1fr]' : 'lg:grid-cols-[320px_1fr_240px]'
+            className={`grid min-h-0 flex-1 gap-0 ${isTrioActivo
+              ? 'grid-cols-[256px_1fr] md:grid-cols-[286px_1fr] xl:grid-cols-[320px_1fr]'
+              : 'grid-cols-[256px_1fr_180px] md:grid-cols-[286px_1fr_210px] xl:grid-cols-[320px_1fr_240px]'
               }`}
           >
             <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden border-r" style={{ background: theme.sidebar, borderColor: theme.border }}>

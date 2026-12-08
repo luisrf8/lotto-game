@@ -40,6 +40,9 @@ class MainActivity : AppCompatActivity() {
         const val PREFS_NAME = "lotto_tv_prefs"
         const val KEY_APP_URL = "app_url"
         const val KEY_AUTO_START = "auto_start_on_boot"
+        private const val DESKTOP_VIEWPORT_WIDTH = 1920
+        private const val DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         private const val RETRY_INTERVAL_MS = 10_000L
         private const val BACK_EXIT_WINDOW_MS = 2_500L
     }
@@ -119,13 +122,19 @@ class MainActivity : AppCompatActivity() {
         webView.isFocusable = true
         webView.isFocusableInTouchMode = true
 
+        val metrics = resources.displayMetrics
+        val physicalWidth = maxOf(metrics.widthPixels, metrics.heightPixels).coerceAtLeast(1280)
+        val initialScalePercent = ((physicalWidth * 100f) / DESKTOP_VIEWPORT_WIDTH).toInt().coerceIn(25, 400)
+        webView.setInitialScale(initialScalePercent)
+
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
             loadWithOverviewMode = true
             useWideViewPort = true
+            textZoom = 100
+            userAgentString = DESKTOP_USER_AGENT
             builtInZoomControls = false
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
@@ -143,8 +152,14 @@ class MainActivity : AppCompatActivity() {
                 super.onPageStarted(view, url, favicon)
             }
 
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                super.onPageCommitVisible(view, url)
+                applyDesktopViewport(view)
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                applyDesktopViewport(view)
                 if (!hasMainFrameError) {
                     errorOverlay.visibility = View.GONE
                     webView.visibility = View.VISIBLE
@@ -177,6 +192,31 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun applyDesktopViewport(view: WebView?) {
+        val targetView = view ?: return
+        val metrics = resources.displayMetrics
+        val density = metrics.density.takeIf { it > 0f } ?: 1f
+        val dpWidth = maxOf(metrics.widthPixels, metrics.heightPixels) / density
+        val cssScale = (dpWidth / DESKTOP_VIEWPORT_WIDTH.toFloat()).coerceIn(0.25f, 4.0f)
+        val scaleStr = String.format(java.util.Locale.US, "%.4f", cssScale)
+
+        val js = """
+            (function() {
+              var content = 'width=$DESKTOP_VIEWPORT_WIDTH, initial-scale=$scaleStr, minimum-scale=$scaleStr, maximum-scale=$scaleStr, user-scalable=no';
+              var meta = document.querySelector('meta[name="viewport"]');
+              if (!meta) {
+                meta = document.createElement('meta');
+                meta.name = 'viewport';
+                document.head && document.head.appendChild(meta);
+              }
+              if (meta && meta.getAttribute('content') !== content) {
+                meta.setAttribute('content', content);
+              }
+            })();
+        """.trimIndent()
+        targetView.evaluateJavascript(js, null)
     }
 
     private fun getSavedAppUrl(): String {
