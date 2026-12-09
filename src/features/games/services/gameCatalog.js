@@ -1,6 +1,7 @@
 import {
   API_BASE_URL,
   GAME_API_ENDPOINTS,
+  getCurrentOfficialApiDate,
   LOTTO_ACTIVO_OFFICIAL_API,
 } from '@/config/apiConfig'
 
@@ -621,7 +622,7 @@ const normalizeOfficialResults = ({ entries, animalitos, digits = 2 }) => {
     if (animalObj.horario && animalObj.fecha) {
       animalObj.drawnAt = `${animalObj.fecha}T${animalObj.horario}`
     } else if (animalObj.horario) {
-      const todayStr = new Date().toISOString().split('T')[0]
+      const todayStr = getCurrentOfficialApiDate()
       animalObj.drawnAt = `${todayStr}T${animalObj.horario}`
     }
 
@@ -660,393 +661,406 @@ const loadBasePayload = async (game) => {
 }
 
 const resolveOfficialApiDate = (dateOverride) => {
-  if (typeof dateOverride === 'string') {
-    return dateOverride.trim()
-  }
-
-  return LOTTO_ACTIVO_OFFICIAL_API.date || ''
-}
-
-const enqueueOfficialRequest = async (url) => {
-  const queuedAt = Date.now()
-
-  const run = async () => {
-    const now = Date.now()
-    const elapsed = now - lastOfficialRequestAt
-    const waitMs = Math.max(LOTTO_ACTIVO_OFFICIAL_API.minIntervalMs - elapsed, 0)
-    const startedAt = now
-
-    if (waitMs > 0) {
-      await delay(waitMs)
+    if (typeof dateOverride === 'string' && dateOverride.trim() !== '') {
+      return dateOverride.trim()
     }
 
-    const sentAt = Date.now()
-    lastOfficialRequestAt = sentAt
-    const response = await fetch(url, { method: 'GET', cache: 'no-store' })
+    return getCurrentOfficialApiDate()
+  }
 
-    return {
-      response,
-      queuedAt,
-      startedAt,
-      sentAt,
-      waitMs,
+  const enqueueOfficialRequest = async (url) => {
+    const queuedAt = Date.now()
+
+    const run = async () => {
+      const now = Date.now()
+      const elapsed = now - lastOfficialRequestAt
+      const waitMs = Math.max(LOTTO_ACTIVO_OFFICIAL_API.minIntervalMs - elapsed, 0)
+      const startedAt = now
+
+      if (waitMs > 0) {
+        await delay(waitMs)
+      }
+
+      const sentAt = Date.now()
+      lastOfficialRequestAt = sentAt
+      const response = await fetch(url, { method: 'GET', cache: 'no-store' })
+
+      return {
+        response,
+        queuedAt,
+        startedAt,
+        sentAt,
+        waitMs,
+      }
     }
+
+    const execution = officialRequestQueue.then(run, run)
+    officialRequestQueue = execution.then(() => undefined, () => undefined)
+    return execution
   }
 
-  const execution = officialRequestQueue.then(run, run)
-  officialRequestQueue = execution.then(() => undefined, () => undefined)
-  return execution
-}
-
-const executeOfficialApiRequest = async ({
-  monitorKey,
-  gameId = null,
-  type,
-  idgame,
-  animalitos = [],
-  digits = 2,
-  requestLabel,
-  dateOverride,
-}) => {
-  const effectiveDate = resolveOfficialApiDate(dateOverride)
-  const query = new URLSearchParams({
-    user: LOTTO_ACTIVO_OFFICIAL_API.user,
-    pass: LOTTO_ACTIVO_OFFICIAL_API.pass,
-    type: String(type),
-    idgame: String(idgame),
-  })
-
-  if (effectiveDate) {
-    query.set('date', effectiveDate)
-  }
-
-  const requestUrl = `${LOTTO_ACTIVO_OFFICIAL_API.url}?${query.toString()}`
-  const requestedAt = Date.now()
-
-  updateRequestMonitor({
+  const executeOfficialApiRequest = async ({
     monitorKey,
-    gameId,
+    gameId = null,
     type,
     idgame,
-    status: 'queued',
-    requestUrl,
+    animalitos = [],
+    digits = 2,
     requestLabel,
-    date: effectiveDate || 'hoy',
-    queuedAt: requestedAt,
-  })
+    dateOverride,
+  }) => {
+    const effectiveDate = resolveOfficialApiDate(dateOverride)
+    const query = new URLSearchParams({
+      user: LOTTO_ACTIVO_OFFICIAL_API.user,
+      pass: LOTTO_ACTIVO_OFFICIAL_API.pass,
+      type: String(type),
+      idgame: String(idgame),
+    })
 
-  let queueResult
+    if (effectiveDate) {
+      query.set('date', effectiveDate)
+    }
 
-  try {
-    queueResult = await enqueueOfficialRequest(requestUrl)
-  } catch (error) {
+    const requestUrl = `${LOTTO_ACTIVO_OFFICIAL_API.url}?${query.toString()}`
+    const requestedAt = Date.now()
+
     updateRequestMonitor({
       monitorKey,
       gameId,
       type,
       idgame,
-      status: 'error',
+      status: 'queued',
       requestUrl,
       requestLabel,
       date: effectiveDate || 'hoy',
       queuedAt: requestedAt,
-      completedAt: Date.now(),
-      error: error instanceof Error ? error.message : 'Fallo de red',
     })
-    throw error
-  }
 
-  const { response, queuedAt, sentAt, waitMs } = queueResult
-
-  if (!response.ok) {
-    updateRequestMonitor({
-      monitorKey,
-      gameId,
-      type,
-      idgame,
-      status: 'error',
-      requestUrl,
-      requestLabel,
-      date: effectiveDate || 'hoy',
-      queuedAt,
-      sentAt,
-      completedAt: Date.now(),
-      waitMs,
-      durationMs: Date.now() - sentAt,
-      error: `API oficial devolvio ${response.status}`,
-    })
-    throw new Error(`API oficial devolvio ${response.status}`)
-  }
-
-  const contentType = response.headers.get('content-type') || ''
-  if (!contentType.includes('application/json')) {
-    const errorText = `La API devolvio tipo '${contentType}' en vez de JSON. Si estas en produccion, verifica la configuracion del proxy inverso en Nginx.`
-    updateRequestMonitor({
-      monitorKey,
-      gameId,
-      type,
-      idgame,
-      status: 'error',
-      requestUrl,
-      requestLabel,
-      date: effectiveDate || 'hoy',
-      queuedAt,
-      sentAt,
-      completedAt: Date.now(),
-      waitMs,
-      durationMs: Date.now() - sentAt,
-      error: errorText,
-    })
-    throw new Error(errorText)
-  }
-
-  const payload = await response.json()
-  const entries = normalizeApiEntries(payload)
-  const normalized = normalizeOfficialResults({ entries, animalitos, digits })
-
-  updateRequestMonitor({
-    monitorKey,
-    gameId,
-    type,
-    idgame,
-    status: 'ok',
-    requestUrl,
-    requestLabel,
-    date: effectiveDate || 'hoy',
-    queuedAt,
-    sentAt,
-    completedAt: Date.now(),
-    waitMs,
-    durationMs: Date.now() - sentAt,
-    entriesCount: entries.length,
-    latestResults: normalized.slice(0, 3).map((item) => ({
-      number: String(item.number),
-      name: item.name,
-    })),
-    rawPayload: payload,
-  })
-
-  return normalized
-}
-
-const fetchOfficialApiResults = async (gameId, animalitos = [], digits = 2) => {
-  if (!LOTTO_ACTIVO_OFFICIAL_API.enabled) return null
-
-  const gameConfig = OFFICIAL_API_BY_GAME[gameId]
-  if (!gameConfig) return null
-
-  return executeOfficialApiRequest({
-    gameId,
-    type: gameConfig.type,
-    idgame: gameConfig.idgame,
-    animalitos,
-    digits,
-  })
-}
-
-const buildTerminalCandidates = () =>
-  Array.from({ length: 100 }, (_, index) => {
-    const number = index.toString().padStart(2, '0')
-
-    return buildAnimalito({
-      number,
-      name: `Terminal ${number}`,
-      icon: '🎯',
-    })
-  })
-
-const resolveMonitorContestants = (definition) => {
-  if (definition.gameId === GAME_IDS.TRIO_ACTIVO) {
-    return buildTrioAnimalitos()
-  }
-
-  if (definition.idgame === 5) {
-    return buildTerminalCandidates()
-  }
-
-  return []
-}
-
-export const testOfficialApiRequestByDefinition = async (definitionKey, options = {}) => {
-  const definition = OFFICIAL_API_MONITOR_DEFINITIONS.find((entry) => entry.key === definitionKey)
-
-  if (!definition) {
-    throw new Error(`Definicion monitor no encontrada: ${definitionKey}`)
-  }
-
-  return executeOfficialApiRequest({
-    monitorKey: definition.key,
-    gameId: definition.gameId,
-    type: definition.type,
-    idgame: definition.idgame,
-    animalitos: resolveMonitorContestants(definition),
-    digits: definition.digits,
-    requestLabel: options.requestLabel || definition.description,
-    dateOverride: options.dateOverride,
-  })
-}
-
-export const testAllOfficialApiMonitorDefinitions = async () => {
-  return runOfficialApiMonitorSequence('ALL_IDS_TODAY')
-}
-
-export const runOfficialApiMonitorSequence = async (sequenceKey, options = {}) => {
-  const sequence = OFFICIAL_API_MONITOR_SEQUENCES.find((entry) => entry.key === sequenceKey)
-
-  if (!sequence) {
-    throw new Error(`Secuencia monitor no encontrada: ${sequenceKey}`)
-  }
-
-  const hasConfiguredDate = Boolean(LOTTO_ACTIVO_OFFICIAL_API.date)
-  if (sequence.requiresConfiguredDate && !hasConfiguredDate && !options.dateOverride) {
-    throw new Error('Configura VITE_LOTTO_ACTIVO_API_DATE para ejecutar la secuencia con fecha.')
-  }
-
-  const dateOverride =
-    typeof options.dateOverride === 'string'
-      ? options.dateOverride
-      : sequence.dateMode === 'configured'
-        ? LOTTO_ACTIVO_OFFICIAL_API.date
-        : ''
-  const results = []
-
-  for (const definitionKey of sequence.definitionKeys) {
-    const definition = OFFICIAL_API_MONITOR_DEFINITIONS.find((entry) => entry.key === definitionKey)
-
-    if (!definition) continue
+    let queueResult
 
     try {
-      const latestResults = await testOfficialApiRequestByDefinition(definition.key, {
-        requestLabel: `${options.requestLabelPrefix ? `${options.requestLabelPrefix} | ` : ''}${sequence.label}: ${definition.description}`,
-        dateOverride,
-      })
-      results.push({
-        key: definition.key,
-        status: 'ok',
-        latestResults,
-      })
+      queueResult = await enqueueOfficialRequest(requestUrl)
     } catch (error) {
-      results.push({
-        key: definition.key,
+      updateRequestMonitor({
+        monitorKey,
+        gameId,
+        type,
+        idgame,
         status: 'error',
+        requestUrl,
+        requestLabel,
+        date: effectiveDate || 'hoy',
+        queuedAt: requestedAt,
+        completedAt: Date.now(),
         error: error instanceof Error ? error.message : 'Fallo de red',
       })
+      throw error
     }
-  }
 
-  return results
-}
+    const { response, queuedAt, sentAt, waitMs } = queueResult
 
-export const mockGames = [
-  {
-    id: GAME_IDS.LOTTO_ACTIVO,
-    name: 'Lotto Activo',
-    accent: 'neon',
-    streamLabel: 'Canal Principal',
-    logo: GAME_ASSETS[GAME_IDS.LOTTO_ACTIVO].logo,
-    assets: GAME_ASSETS[GAME_IDS.LOTTO_ACTIVO],
-    apiPath: buildApiPath(
-      GAME_API_ENDPOINTS.LOTTO_ACTIVO,
-      '/mock-api/games/lotto-activo.json',
-    ),
-  },
-  {
-    id: GAME_IDS.LOTTO_INTER,
-    name: 'Lotto Internacional',
-    accent: 'gold',
-    streamLabel: 'Canal Internacional',
-    logo: GAME_ASSETS[GAME_IDS.LOTTO_INTER].logo,
-    assets: GAME_ASSETS[GAME_IDS.LOTTO_INTER],
-    apiPath: buildApiPath(
-      GAME_API_ENDPOINTS.LOTTO_INTER,
-      '/mock-api/games/lotto-inter.json',
-    ),
-  },
-  {
-    id: GAME_IDS.PATRONUS,
-    name: 'Patronus',
-    accent: 'neon',
-    streamLabel: 'Canal Patronus',
-    logo: GAME_ASSETS[GAME_IDS.PATRONUS].logo,
-    assets: GAME_ASSETS[GAME_IDS.PATRONUS],
-    buildData: buildPatronusPayload,
-  },
-  {
-    id: GAME_IDS.TRIO_ACTIVO,
-    name: 'Trio Activo',
-    accent: 'gold',
-    streamLabel: 'Canal Trio',
-    logo: GAME_ASSETS[GAME_IDS.TRIO_ACTIVO].logo,
-    assets: GAME_ASSETS[GAME_IDS.TRIO_ACTIVO],
-    buildData: buildTrioPayload,
-  },
-]
-
-const pickRandom = (items) => items[Math.floor(Math.random() * items.length)]
-
-export const pickUniqueResults = (items, count = 3) => {
-  if (!items?.length || items.length < count) return []
-
-  const picked = []
-
-  while (picked.length < count) {
-    const candidate = pickRandom(items)
-    const exists = picked.some((item) => item.number === candidate.number)
-
-    if (!exists) {
-      picked.push(candidate)
+    if (!response.ok) {
+      updateRequestMonitor({
+        monitorKey,
+        gameId,
+        type,
+        idgame,
+        status: 'error',
+        requestUrl,
+        requestLabel,
+        date: effectiveDate || 'hoy',
+        queuedAt,
+        sentAt,
+        completedAt: Date.now(),
+        waitMs,
+        durationMs: Date.now() - sentAt,
+        error: `API oficial devolvio ${response.status}`,
+      })
+      throw new Error(`API oficial devolvio ${response.status}`)
     }
-  }
 
-  return picked
-}
-
-const gameMap = mockGames.reduce((acc, game) => {
-  acc[game.id] = game
-  return acc
-}, {})
-
-const lastSuccessfulOfficialResultsByGame = {}
-
-export const fetchGamePayload = async (gameId) => {
-  const game = gameMap[gameId]
-
-  if (!game) {
-    throw new Error(`Juego no configurado para id: ${gameId}`)
-  }
-
-  const payload = await loadBasePayload(game)
-  const animalitos = Array.isArray(payload.animalitos) ? payload.animalitos : []
-  const digits = game.assets?.animalitoDigits || 2
-
-  let officialLastResults = null
-
-  try {
-    officialLastResults = await fetchOfficialApiResults(game.id, animalitos, digits)
-    if (Array.isArray(officialLastResults) && officialLastResults.length > 0) {
-      lastSuccessfulOfficialResultsByGame[game.id] = officialLastResults
+    const contentType = response.headers.get('content-type') || ''
+    if (!contentType.includes('application/json')) {
+      const errorText = `La API devolvio tipo '${contentType}' en vez de JSON. Si estas en produccion, verifica la configuracion del proxy inverso en Nginx.`
+      updateRequestMonitor({
+        monitorKey,
+        gameId,
+        type,
+        idgame,
+        status: 'error',
+        requestUrl,
+        requestLabel,
+        date: effectiveDate || 'hoy',
+        queuedAt,
+        sentAt,
+        completedAt: Date.now(),
+        waitMs,
+        durationMs: Date.now() - sentAt,
+        error: errorText,
+      })
+      throw new Error(errorText)
     }
-  } catch {
-    officialLastResults = lastSuccessfulOfficialResultsByGame[game.id] || null
+
+    const payload = await response.json()
+    const entries = normalizeApiEntries(payload)
+    const normalized = normalizeOfficialResults({ entries, animalitos, digits })
+
+    updateRequestMonitor({
+      monitorKey,
+      gameId,
+      type,
+      idgame,
+      status: 'ok',
+      requestUrl,
+      requestLabel,
+      date: effectiveDate || 'hoy',
+      queuedAt,
+      sentAt,
+      completedAt: Date.now(),
+      waitMs,
+      durationMs: Date.now() - sentAt,
+      entriesCount: entries.length,
+      latestResults: normalized.slice(0, 3).map((item) => ({
+        number: String(item.number),
+        name: item.name,
+      })),
+      rawPayload: payload,
+    })
+
+    return normalized
   }
 
-  const resolvedResults =
-    officialLastResults && officialLastResults.length > 0
-      ? officialLastResults
-      : lastSuccessfulOfficialResultsByGame[game.id] &&
-        lastSuccessfulOfficialResultsByGame[game.id].length > 0
-        ? lastSuccessfulOfficialResultsByGame[game.id]
-        : Array.isArray(payload.lastResults)
-          ? payload.lastResults
-          : []
+  const fetchOfficialApiResults = async (gameId, animalitos = [], digits = 2) => {
+    if (!LOTTO_ACTIVO_OFFICIAL_API.enabled) return null
 
-  return {
-    ...game,
-    ...payload,
-    assets: game.assets,
-    id: game.id,
-    name: payload.name || game.name,
-    streamLabel: payload.streamLabel || game.streamLabel,
-    lastResults: resolvedResults,
+    const gameConfig = OFFICIAL_API_BY_GAME[gameId]
+    if (!gameConfig) return null
+
+    return executeOfficialApiRequest({
+      gameId,
+      type: gameConfig.type,
+      idgame: gameConfig.idgame,
+      animalitos,
+      digits,
+    })
   }
-}
+
+  const buildTerminalCandidates = () =>
+    Array.from({ length: 100 }, (_, index) => {
+      const number = index.toString().padStart(2, '0')
+
+      return buildAnimalito({
+        number,
+        name: `Terminal ${number}`,
+        icon: '🎯',
+      })
+    })
+
+  const resolveMonitorContestants = (definition) => {
+    if (definition.gameId === GAME_IDS.TRIO_ACTIVO) {
+      return buildTrioAnimalitos()
+    }
+
+    if (definition.idgame === 5) {
+      return buildTerminalCandidates()
+    }
+
+    return []
+  }
+
+  export const testOfficialApiRequestByDefinition = async (definitionKey, options = {}) => {
+    const definition = OFFICIAL_API_MONITOR_DEFINITIONS.find((entry) => entry.key === definitionKey)
+
+    if (!definition) {
+      throw new Error(`Definicion monitor no encontrada: ${definitionKey}`)
+    }
+
+    return executeOfficialApiRequest({
+      monitorKey: definition.key,
+      gameId: definition.gameId,
+      type: definition.type,
+      idgame: definition.idgame,
+      animalitos: resolveMonitorContestants(definition),
+      digits: definition.digits,
+      requestLabel: options.requestLabel || definition.description,
+      dateOverride: options.dateOverride,
+    })
+  }
+
+  export const testAllOfficialApiMonitorDefinitions = async () => {
+    return runOfficialApiMonitorSequence('ALL_IDS_TODAY')
+  }
+
+  export const runOfficialApiMonitorSequence = async (sequenceKey, options = {}) => {
+    const sequence = OFFICIAL_API_MONITOR_SEQUENCES.find((entry) => entry.key === sequenceKey)
+
+    if (!sequence) {
+      throw new Error(`Secuencia monitor no encontrada: ${sequenceKey}`)
+    }
+
+    const hasConfiguredDate = Boolean(LOTTO_ACTIVO_OFFICIAL_API.date)
+    if (sequence.requiresConfiguredDate && !hasConfiguredDate && !options.dateOverride) {
+      throw new Error('Configura VITE_LOTTO_ACTIVO_API_DATE para ejecutar la secuencia con fecha.')
+    }
+
+    const dateOverride =
+      typeof options.dateOverride === 'string'
+        ? options.dateOverride
+        : sequence.dateMode === 'configured'
+          ? LOTTO_ACTIVO_OFFICIAL_API.date
+          : ''
+    const results = []
+
+    for (const definitionKey of sequence.definitionKeys) {
+      const definition = OFFICIAL_API_MONITOR_DEFINITIONS.find((entry) => entry.key === definitionKey)
+
+      if (!definition) continue
+
+      try {
+        const latestResults = await testOfficialApiRequestByDefinition(definition.key, {
+          requestLabel: `${options.requestLabelPrefix ? `${options.requestLabelPrefix} | ` : ''}${sequence.label}: ${definition.description}`,
+          dateOverride,
+        })
+        results.push({
+          key: definition.key,
+          status: 'ok',
+          latestResults,
+        })
+      } catch (error) {
+        results.push({
+          key: definition.key,
+          status: 'error',
+          error: error instanceof Error ? error.message : 'Fallo de red',
+        })
+      }
+    }
+
+    return results
+  }
+
+  export const mockGames = [
+    {
+      id: GAME_IDS.LOTTO_ACTIVO,
+      name: 'Lotto Activo',
+      accent: 'neon',
+      streamLabel: 'Canal Principal',
+      logo: GAME_ASSETS[GAME_IDS.LOTTO_ACTIVO].logo,
+      assets: GAME_ASSETS[GAME_IDS.LOTTO_ACTIVO],
+      apiPath: buildApiPath(
+        GAME_API_ENDPOINTS.LOTTO_ACTIVO,
+        '/mock-api/games/lotto-activo.json',
+      ),
+    },
+    {
+      id: GAME_IDS.LOTTO_INTER,
+      name: 'Lotto Internacional',
+      accent: 'gold',
+      streamLabel: 'Canal Internacional',
+      logo: GAME_ASSETS[GAME_IDS.LOTTO_INTER].logo,
+      assets: GAME_ASSETS[GAME_IDS.LOTTO_INTER],
+      apiPath: buildApiPath(
+        GAME_API_ENDPOINTS.LOTTO_INTER,
+        '/mock-api/games/lotto-inter.json',
+      ),
+    },
+    {
+      id: GAME_IDS.PATRONUS,
+      name: 'Patronus',
+      accent: 'neon',
+      streamLabel: 'Canal Patronus',
+      logo: GAME_ASSETS[GAME_IDS.PATRONUS].logo,
+      assets: GAME_ASSETS[GAME_IDS.PATRONUS],
+      buildData: buildPatronusPayload,
+    },
+    {
+      id: GAME_IDS.TRIO_ACTIVO,
+      name: 'Trio Activo',
+      accent: 'gold',
+      streamLabel: 'Canal Trio',
+      logo: GAME_ASSETS[GAME_IDS.TRIO_ACTIVO].logo,
+      assets: GAME_ASSETS[GAME_IDS.TRIO_ACTIVO],
+      buildData: buildTrioPayload,
+    },
+  ]
+
+  const pickRandom = (items) => items[Math.floor(Math.random() * items.length)]
+
+  export const pickUniqueResults = (items, count = 3) => {
+    if (!items?.length || items.length < count) return []
+
+    const picked = []
+
+    while (picked.length < count) {
+      const candidate = pickRandom(items)
+      const exists = picked.some((item) => item.number === candidate.number)
+
+      if (!exists) {
+        picked.push(candidate)
+      }
+    }
+
+    return picked
+  }
+
+  const gameMap = mockGames.reduce((acc, game) => {
+    acc[game.id] = game
+    return acc
+  }, {})
+
+  const lastSuccessfulOfficialResultsByGame = {}
+
+  export const fetchGamePayload = async (gameId) => {
+    const game = gameMap[gameId]
+
+    if (!game) {
+      throw new Error(`Juego no configurado para id: ${gameId}`)
+    }
+
+    const payload = await loadBasePayload(game)
+    const animalitos = Array.isArray(payload.animalitos) ? payload.animalitos : []
+    const digits = game.assets?.animalitoDigits || 2
+    const currentApiDate = getCurrentOfficialApiDate()
+
+    let officialLastResults = null
+    let officialRequestSucceeded = false
+
+    try {
+      officialLastResults = await fetchOfficialApiResults(game.id, animalitos, digits)
+        if (Array.isArray(officialLastResults)) {
+          officialRequestSucceeded = true
+          lastSuccessfulOfficialResultsByGame[game.id] = {
+            date: currentApiDate,
+            results: officialLastResults,
+          }
+        }
+      } catch {
+        const cached = lastSuccessfulOfficialResultsByGame[game.id]
+        officialLastResults = cached && cached.date === currentApiDate ? cached.results : null
+      }
+
+  const cachedToday =
+        lastSuccessfulOfficialResultsByGame[game.id]?.date === currentApiDate
+          ? lastSuccessfulOfficialResultsByGame[game.id].results
+          : null
+
+      const resolvedResults = officialRequestSucceeded
+        ? officialLastResults
+        : Array.isArray(cachedToday)
+          ? cachedToday
+          : LOTTO_ACTIVO_OFFICIAL_API.enabled
+            ? []
+            : Array.isArray(payload.lastResults)
+              ? payload.lastResults
+              : []
+
+      return {
+        ...game,
+        ...payload,
+        assets: game.assets,
+        id: game.id,
+        name: payload.name || game.name,
+        streamLabel: payload.streamLabel || game.streamLabel,
+        lastResults: resolvedResults,
+        apiDate: currentApiDate,
+      }
+    }

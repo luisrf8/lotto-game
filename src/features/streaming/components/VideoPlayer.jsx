@@ -574,7 +574,7 @@ export const VideoPlayer = ({
   const triggerWinnerReveal = useCallback(
     (gameId, winner) => {
       if (!gameId || !winner) return
-      const todayKey = new Date().toISOString().split('T')[0]
+      const todayKey = new Date().toLocaleDateString('en-CA')
       const signature = `${todayKey}-${gameId}-${String(winner.number ?? '')}-${winner.horario || winner.drawnAt || ''}`
       if (handledWinnerEventRef.current === signature) return
 
@@ -639,13 +639,19 @@ export const VideoPlayer = ({
     if (!resultsByGame) return
 
     for (const [gameId, list] of Object.entries(resultsByGame)) {
-      if (!Array.isArray(list) || list.length === 0) continue
+      if (!Array.isArray(list)) continue
 
       const officialList = list.filter((entry) => {
         const animal = entry?.animal || entry
         return Boolean(animal?.horario || entry?.horario)
       })
-      if (officialList.length === 0) continue
+      if (officialList.length === 0) {
+        // Si el dia nuevo empezo sin resultados aun, reinicia el contador a 0 para animar el 1er sorteo del dia
+        if (initialLoadedByGameRef.current[gameId]) {
+          previousResultCountByGameRef.current[gameId] = 0
+        }
+        continue
+      }
 
       const count = officialList.length
 
@@ -655,7 +661,7 @@ export const VideoPlayer = ({
         initialLoadedByGameRef.current[gameId] = true
         previousResultCountByGameRef.current[gameId] = count
         try {
-          const todayKey = new Date().toISOString().split('T')[0]
+          const todayKey = new Date().toLocaleDateString('en-CA')
           const newestEntry = officialList[0]
           const newest = newestEntry?.animal || newestEntry
           if (newest) {

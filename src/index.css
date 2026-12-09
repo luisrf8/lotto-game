@@ -202,25 +202,24 @@
 
 @keyframes result-sunburst-rotate {
   from {
-    transform: scale3d(1.88, 1.88, 1) rotate3d(0, 0, 1, 0deg);
+    transform: rotate(0deg);
   }
 
   to {
-    transform: scale3d(1.88, 1.88, 1) rotate3d(0, 0, 1, 360deg);
+    transform: rotate(360deg);
   }
 }
 
 .result-expand-center {
   transform-origin: center center;
   will-change: transform, opacity;
-  contain: layout style paint;
   animation: result-expand-from-center 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .result-sunburst-spin {
+  transform-origin: center center;
   will-change: transform;
-  backface-visibility: hidden;
-  animation: result-sunburst-rotate 18s linear infinite;
+  animation: result-sunburst-rotate 20s linear infinite;
 }
 
 .result-pop {

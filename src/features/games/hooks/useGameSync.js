@@ -26,6 +26,7 @@ export const useGameSync = (games, gameDataById, pollingMeta) => {
   const [remainingMs, setRemainingMs] = useState(0)
   const [realtimeConfig, setRealtimeConfig] = useState(DEFAULT_REALTIME_CONFIG)
   const previousResultSignatureByGameRef = useRef({})
+  const lastApiDateByGameRef = useRef({})
   const eventQueueRef = useRef([])
   const processingQueueRef = useRef(false)
 
@@ -63,16 +64,15 @@ export const useGameSync = (games, gameDataById, pollingMeta) => {
       const next = { ...prev }
 
       games.forEach((game) => {
-        const initialResults = gameDataById[game.id]?.lastResults
+        const gameData = gameDataById[game.id]
+        const initialResults = gameData?.lastResults
 
-        if (initialResults?.length) {
-          next[game.id] = initialResults.map((animal) => toResultEntry(animal))
-        } else if (gameDataById[game.id] && !next[game.id]?.length) {
-          next[game.id] = []
-        } else if (!next[game.id]) {
-          next[game.id] = []
-        }
-      })
+          if (Array.isArray(initialResults)) {
+            next[game.id] = initialResults.map((animal) => toResultEntry(animal))
+          } else if (!next[game.id]) {
+            next[game.id] = []
+          }
+        })
 
       return next
     })
@@ -82,13 +82,28 @@ export const useGameSync = (games, gameDataById, pollingMeta) => {
     const newEvents = []
 
     games.forEach((game) => {
-      const results = gameDataById[game.id]?.lastResults
-      if (!Array.isArray(results) || results.length === 0) return
+      const gameData = gameDataById[game.id]
+      const results = gameData?.lastResults
+      const apiDate = gameData?.apiDate || new Date().toLocaleDateString('en-CA')
+
+      // Si cambio de dia calendario, reinicia el rastreador para detectar los nuevos sorteos de hoy
+      if (lastApiDateByGameRef.current[game.id] && lastApiDateByGameRef.current[game.id] !== apiDate) {
+        delete previousResultSignatureByGameRef.current[game.id]
+      }
+      lastApiDateByGameRef.current[game.id] = apiDate
+
+      if (!Array.isArray(results) || results.length === 0) {
+        // Si hoy aun no hay resultados (madrugada), deja el baseline en 0 para animar el 1er sorteo del dia
+        if (Array.isArray(results)) {
+          previousResultSignatureByGameRef.current[game.id] = { topKey: '', count: 0 }
+        }
+        return
+      }
 
       const topResult = results[0]
       if (!topResult) return
 
-      const topResultKey = `${String(topResult.number)}-${topResult.name || ''}-${topResult.fecha || ''}-${topResult.horario || ''}`
+      const topResultKey = `${apiDate}-${String(topResult.number)}-${topResult.name || ''}-${topResult.fecha || ''}-${topResult.horario || ''}`
       const previousState = previousResultSignatureByGameRef.current[game.id]
 
       previousResultSignatureByGameRef.current[game.id] = {

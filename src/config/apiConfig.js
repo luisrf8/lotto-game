@@ -38,6 +38,9 @@ const formatIsoDate = (value) => {
   return `${year}-${month}-${day}`
 }
 
+export const getCurrentOfficialApiDate = () =>
+  env.VITE_LOTTO_ACTIVO_API_DATE || formatIsoDate(new Date())
+
 export const DEFAULT_OFFICIAL_API_DATE = formatIsoDate(new Date())
 
 const OFFICIAL_API_PROXY_PREFIX = '/lotto-api'
@@ -69,7 +72,10 @@ export const LOTTO_ACTIVO_OFFICIAL_API = {
   url: resolveOfficialApiUrl(env.VITE_LOTTO_ACTIVO_API_URL),
   user: env.VITE_LOTTO_ACTIVO_API_USER || 'pagosrapidos',
   pass: env.VITE_LOTTO_ACTIVO_API_PASS || 'Test1234',
-  date: env.VITE_LOTTO_ACTIVO_API_DATE || DEFAULT_OFFICIAL_API_DATE,
+  configuredDate: env.VITE_LOTTO_ACTIVO_API_DATE || '',
+  get date() {
+    return getCurrentOfficialApiDate()
+  },
   enabled: parseBooleanEnv(env.VITE_LOTTO_ACTIVO_API_ENABLED, true),
   minIntervalMs: parseNumberEnv(env.VITE_LOTTO_ACTIVO_API_MIN_INTERVAL_MS, 5000),
 }

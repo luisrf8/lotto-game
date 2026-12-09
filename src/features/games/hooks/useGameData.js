@@ -140,25 +140,33 @@ export const useGameData = () => {
   useEffect(() => {
     let cancelled = false
     let timer = null
+    let lastLocalDateKey = new Date().toLocaleDateString('en-CA')
 
     const allGameIds = mockGames.map((item) => item.id)
 
     const runRefreshCycle = async (onlyPending = false) => {
-      const nowMs = Date.now()
-      const idsToLoad = onlyPending
-        ? allGameIds.filter((gameId) => {
+      const nowDate = new Date()
+      const currentLocalDateKey = nowDate.toLocaleDateString('en-CA')
+      const dayChanged = currentLocalDateKey !== lastLocalDateKey
+      if (dayChanged) {
+        lastLocalDateKey = currentLocalDateKey
+      }
+
+      const nowMs = nowDate.getTime()
+      const idsToLoad =
+        onlyPending && !dayChanged
+          ? allGameIds.filter((gameId) => {
             if (gameId === currentGame) return true
             const minute = DRAW_MINUTE_BY_GAME[gameId]
             if (minute === undefined) return false
-            const now = new Date(nowMs)
             for (let hour = DRAW_START_HOUR; hour <= DRAW_END_HOUR; hour += 1) {
-              const drawAt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0).getTime()
+              const drawAt = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), hour, minute, 0, 0).getTime()
               const offset = nowMs - drawAt
               if (offset >= -RESULT_WINDOW_BEFORE_MS && offset <= RESULT_WINDOW_AFTER_MS) return true
             }
             return false
           })
-        : allGameIds
+          : allGameIds
 
       for (const gameId of idsToLoad) {
         if (cancelled) return

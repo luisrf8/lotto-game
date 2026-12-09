@@ -38,6 +38,18 @@ const SUNBURST_COLORS_BY_GAME = {
   },
 }
 
+const SUNBURST_WEDGES = Array.from({ length: 18 }, (_, index) => {
+  const startDeg = index * 20
+  const endDeg = startDeg + 10
+  const r = 148
+  const toRad = (deg) => (deg * Math.PI) / 180
+  const x1 = (Math.cos(toRad(startDeg)) * r).toFixed(2)
+  const y1 = (Math.sin(toRad(startDeg)) * r).toFixed(2)
+  const x2 = (Math.cos(toRad(endDeg)) * r).toFixed(2)
+  const y2 = (Math.sin(toRad(endDeg)) * r).toFixed(2)
+  return `0,0 ${x1},${y1} ${x2},${y2}`
+})
+
 const SPARKS = Array.from({ length: 10 }, (_, index) => ({
   id: index,
   left: `${6 + ((index * 9.1) % 88)}%`,
@@ -547,8 +559,6 @@ export const ResultRevealOverlay = ({ winner, game, theme, getImageSources, digi
     return `${String(h12).padStart(2, '0')}:${minutes} ${suffix}`
   }, [winner?.drawnAt, winner?.horario, winner?.time])
 
-  const sunburstGradient = `repeating-conic-gradient(from 0deg, ${palette.rayPrimary} 0deg 10deg, ${palette.raySecondary} 10deg 20deg)`
-
   return (
     <div className="result-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/80">
       <div
@@ -559,12 +569,17 @@ export const ResultRevealOverlay = ({ winner, game, theme, getImageSources, digi
           backgroundColor: palette.raySecondary,
         }}
       >
-        {/* Rayos radiales giratorios al color del juego (textura 1100px escalada por GPU = 5.6x mas ligera) */}
+        {/* Rayos radiales giratorios SVG 360° (inmune al bug de conic-gradient en GPU Mali de Android TV) */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
-          <div
-            className="result-sunburst-spin h-[1120px] w-[1120px] shrink-0 opacity-90"
-            style={{ backgroundImage: sunburstGradient }}
-          />
+          <svg
+            viewBox="-100 -100 200 200"
+            className="result-sunburst-spin h-[2100px] w-[2100px] shrink-0 opacity-90"
+            aria-hidden="true"
+          >
+            {SUNBURST_WEDGES.map((points, idx) => (
+              <polygon key={`ray-${idx}`} points={points} fill={palette.rayPrimary} />
+            ))}
+          </svg>
           <div
             className="absolute inset-0"
             style={{
