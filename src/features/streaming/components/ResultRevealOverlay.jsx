@@ -321,42 +321,42 @@ const TrioSlotMachineRoller = ({ targetNumberLabel }) => {
   }, [digits, stopTimes])
 
   return (
-    <div className="trio-machine-float relative z-10 flex w-full max-w-[1040px] items-center justify-center px-2 py-2">
-      {/* Resplandor dorado trasero del cilindro (gradiente puro sin blur GPU costoso) */}
-      <div
-        className="pointer-events-none absolute -inset-6 rounded-full opacity-75"
-        style={{
-          background:
-            'radial-gradient(ellipse at center, rgba(253,224,71,0.55) 0%, rgba(217,119,6,0.28) 45%, transparent 72%)',
+      <div className="relative z-20 flex w-full max-w-[1040px] items-center justify-center px-2 py-2">
+        {/* Resplandor dorado trasero del cilindro (gradiente puro sin blur GPU costoso) */}
+        <div
+          className="pointer-events-none absolute -inset-6 z-0 rounded-full opacity-75"
+          style={{
+            background:
+            'radial-gradient(ellipse at center, rgba(253,224,71,0.52) 0%, rgba(217,119,6,0.24) 45%, transparent 72%)',
+          }}
+        />
+
+        {/* Aro metalico dorado izquierdo del tambor */}
+        <div
+          className="relative z-10 h-[330px] w-12 shrink-0 rounded-l-[32px] border-2 border-[#fef08a] shadow-2xl"
+          style={{
+              backgroundColor: '#d97706',
+        backgroundImage:
+        'linear-gradient(180deg, #78350f 0%, #f59e0b 18%, #fef08a 48%, #d97706 78%, #451a03 100%)',
+        boxShadow: 'inset -4px 0 10px rgba(0,0,0,0.45), 0 16px 36px rgba(0,0,0,0.65)',
         }}
       />
 
-      {/* Aro metalico dorado izquierdo del tambor */}
+      {/* Cuerpo cilindrico con las 3 columnas en fondo negro solido (sin 3D rotateX que provoca clipping en GPU Mali) */}
       <div
-        className="relative h-[260px] w-8 shrink-0 overflow-hidden rounded-l-[32px] border-2 border-[#fef08a] shadow-2xl md:h-[330px] md:w-12"
+        className="relative z-10 grid flex-1 grid-cols-3 overflow-hidden border-y-4 border-[#fbbf24] shadow-[0_28px_70px_rgba(0,0,0,0.85)]"
         style={{
-          background:
-            'linear-gradient(180deg, #78350f 0%, #f59e0b 18%, #fef08a 48%, #d97706 78%, #451a03 100%)',
-          boxShadow: 'inset -4px 0 10px rgba(0,0,0,0.45), 0 16px 36px rgba(0,0,0,0.65)',
+          backgroundColor: '#121212',
+          backgroundImage:
+            'linear-gradient(180deg, #050505 0%, #1b1b1b 18%, #262626 50%, #181818 82%, #040404 100%)',
         }}
       >
-        <span className="trio-rim-shine pointer-events-none absolute inset-x-0 h-16 bg-gradient-to-b from-transparent via-white/70 to-transparent" />
-      </div>
-
-      {/* Cuerpo cilindrico mas ancho con las 3 columnas en fondo negro elegante */}
-      <div
-        className="relative grid flex-1 grid-cols-3 overflow-hidden border-y-4 border-[#fbbf24] shadow-[0_28px_70px_rgba(0,0,0,0.85)]"
-        style={{
-          background:
-            'linear-gradient(180deg, #040404 0%, #1b1b1b 18%, #282828 50%, #191919 82%, #030303 100%)',
-        }}
-      >
-        {/* Sombra curva superior e inferior para efecto cilindro 3D */}
+        {/* Sombra curva superior e inferior para efecto cilindro */}
         <div
           className="pointer-events-none absolute inset-0 z-20"
           style={{
-            background:
-              'linear-gradient(180deg, rgba(0,0,0,0.72) 0%, rgba(255,255,255,0.04) 22%, rgba(253,224,71,0.08) 50%, rgba(255,255,255,0.04) 78%, rgba(0,0,0,0.76) 100%)',
+            backgroundImage:
+              'linear-gradient(180deg, rgba(0,0,0,0.68) 0%, rgba(255,255,255,0.04) 22%, rgba(253,224,71,0.08) 50%, rgba(255,255,255,0.04) 78%, rgba(0,0,0,0.72) 100%)',
           }}
         />
 
@@ -368,81 +368,80 @@ const TrioSlotMachineRoller = ({ targetNumberLabel }) => {
           return (
             <div
               key={`trio-col-${colIndex}`}
-              className="relative flex h-[250px] flex-col items-center justify-between overflow-hidden px-3 py-2.5 md:h-[320px] md:px-6"
+              className="relative flex h-[320px] flex-col items-center justify-between overflow-hidden bg-[#141414] px-6 py-2.5"
               style={{
                 borderRight: colIndex < 2 ? '6px solid #d97706' : 'none',
                 boxShadow:
                   colIndex < 2
-                    ? 'inset -2px 0 6px rgba(254, 240, 138, 0.75), inset 2px 0 6px rgba(0,0,0,0.18)'
-                    : 'inset 2px 0 6px rgba(0,0,0,0.18)',
+                    ? 'inset -2px 0 6px rgba(254, 240, 138, 0.75), inset 2px 0 6px rgba(0,0,0,0.22)'
+                : 'inset 2px 0 6px rgba(0,0,0,0.22)',
               }}
             >
-              {/* Destello dorado cuando la columna se clava en su resultado */}
+          {/* Destello dorado cuando la columna se clava en su resultado */ }
               {!col.spinning ? (
-                <div
-                  className="trio-col-flash pointer-events-none absolute inset-0 z-10"
-                  style={{
-                    background:
-                      'radial-gradient(circle at 50% 50%, rgba(253,224,71,0.42) 0%, transparent 72%)',
-                  }}
-                />
-              ) : null}
+          <div
+            className="trio-col-flash pointer-events-none absolute inset-0 z-10"
+            style={{
+              background:
+              'radial-gradient(circle at 50% 50%, rgba(253,224,71,0.38) 0%, transparent 72%)',
+            }}
+          />
+        ) : null}
 
-              {/* Asomo superior en curva */}
-              <div
-                className={`flex h-11 w-full items-center justify-center opacity-45 [transform:perspective(240px)_rotateX(46deg)_scale(0.82)] md:h-14 ${col.spinning ? 'trio-reel-peek-spin' : ''
-                  }`}
-              >
-                <img
-                  src={prevItem.image}
-                  alt={prevItem.name}
-                  className="trio-animal-shadow h-full object-contain"
-                />
-              </div>
+        {/* Asomo superior plano 2D (compatible 100% con Android TV WebView sin artefactos Z-buffer) */}
+        <div
+                className={`flex h-14 w-full items-center justify-center opacity-40 scale-x-[0.84] scale-y-[0.72] ${col.spinning ? 'trio-reel-peek-spin' : ''
+            }`}
+        >
+          <img
+            src={prevItem.image}
+            alt={prevItem.name}
+            className="trio-animal-shadow h-full object-contain"
+          />
+        </div>
 
-              {/* Animalito central del rodillo (0-9) con sombra negra suave para resaltar detalles blancos */}
-              <div
-                key={`cell-${colIndex}-${col.spinning ? 'spin' : 'stop'}`}
-                className={`relative z-10 flex flex-1 w-full flex-col items-center justify-center ${col.spinning ? 'trio-reel-spinning' : 'trio-reel-land'
-                  }`}
-              >
-                <div className="relative flex h-36 w-36 items-center justify-center md:h-48 md:w-48">
-                  <img
-                    src={currentItem.image}
-                    alt={currentItem.name}
-                    className="trio-animal-shadow h-full w-full object-contain"
-                  />
-                </div>
-              </div>
-
-              {/* Asomo inferior en curva */}
-              <div
-                className={`flex h-11 w-full items-center justify-center opacity-45 [transform:perspective(240px)_rotateX(-46deg)_scale(0.82)] md:h-14 ${col.spinning ? 'trio-reel-peek-spin' : ''
-                  }`}
-              >
-                <img
-                  src={nextItem.image}
-                  alt={nextItem.name}
-                  className="trio-animal-shadow h-full object-contain"
-                />
-              </div>
+        {/* Animalito central del rodillo (0-9) */}
+        <div
+          key={`cell-${colIndex}-${col.spinning ? 'spin' : 'stop'}`}
+                className={`relative z-10 flex w-full flex-1 flex-col items-center justify-center ${col.spinning ? 'trio-reel-spinning' : 'trio-reel-land'
+            }`}
+        >
+            <div className="relative flex h-48 w-48 items-center justify-center">
+              <img
+                src={currentItem.image}
+                alt={currentItem.name}
+                className="trio-animal-shadow h-full w-full object-contain"
+              />
             </div>
-          )
+          </div>
+
+          {/* Asomo inferior plano 2D */}
+          <div
+                className={`flex h-14 w-full items-center justify-center opacity-40 scale-x-[0.84] scale-y-[0.72] ${col.spinning ? 'trio-reel-peek-spin' : ''
+              }`}
+          >
+            <img
+              src={nextItem.image}
+              alt={nextItem.name}
+              className="trio-animal-shadow h-full object-contain"
+            />
+          </div>
+        </div>
+        )
         })}
       </div>
 
       {/* Aro metalico dorado derecho del tambor */}
       <div
-        className="relative h-[260px] w-8 shrink-0 overflow-hidden rounded-r-[32px] border-2 border-[#fef08a] shadow-2xl md:h-[330px] md:w-12"
+        className="relative z-10 h-[330px] w-12 shrink-0 rounded-r-[32px] border-2 border-[#fef08a] shadow-2xl"
         style={{
-          background:
-            'linear-gradient(180deg, #78350f 0%, #f59e0b 18%, #fef08a 48%, #d97706 78%, #451a03 100%)',
-          boxShadow: 'inset 4px 0 10px rgba(0,0,0,0.45), 0 16px 36px rgba(0,0,0,0.65)',
+            backgroundColor: '#d97706',
+      backgroundImage:
+      'linear-gradient(180deg, #78350f 0%, #f59e0b 18%, #fef08a 48%, #d97706 78%, #451a03 100%)',
+      boxShadow: 'inset 4px 0 10px rgba(0,0,0,0.45), 0 16px 36px rgba(0,0,0,0.65)',
         }}
-      >
-        <span className="trio-rim-shine pointer-events-none absolute inset-x-0 h-16 bg-gradient-to-b from-transparent via-white/70 to-transparent" />
-      </div>
-    </div>
+    />
+    </div >
   )
 }
 
@@ -569,183 +568,185 @@ export const ResultRevealOverlay = ({ winner, game, theme, getImageSources, digi
           backgroundColor: palette.raySecondary,
         }}
       >
-        {/* Rayos radiales giratorios SVG 360° (inmune al bug de conic-gradient en GPU Mali de Android TV) */}
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
-          <svg
-            viewBox="-100 -100 200 200"
-            className="result-sunburst-spin h-[2100px] w-[2100px] shrink-0 opacity-90"
-            aria-hidden="true"
-          >
-            {SUNBURST_WEDGES.map((points, idx) => (
-              <polygon key={`ray-${idx}`} points={points} fill={palette.rayPrimary} />
-            ))}
-          </svg>
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 50%, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0.45) 55%, rgba(0,0,0,0.82) 100%)',
-            }}
-          />
-        </div>
-
-        {/* Lluvia de monedas doradas */}
-        <div className="pointer-events-none absolute inset-0 z-[5] overflow-hidden" aria-hidden="true">
-          {COINS.map((coin) => (
-            <span
-              key={`coin-${coin.id}`}
-              className="result-coin-fall"
-              style={{
-                left: coin.left,
-                width: `${coin.size}px`,
-                height: `${coin.size}px`,
-                animationDelay: coin.delay,
-                animationDuration: coin.duration,
-              }}
+          {/* Rayos radiales giratorios SVG 360° en capa de fondo aislada (z-0) */}
+          <div className="pointer-events-none absolute inset-0 z-0 isolate flex items-center justify-center overflow-hidden">
+            <svg
+              viewBox="-100 -100 200 200"
+              className="result-sunburst-spin h-[2100px] w-[2100px] shrink-0 opacity-90"
+              aria-hidden="true"
             >
-              <span
-                className="result-coin-disc"
-                style={{ animationDuration: coin.spinDuration }}
-              >
-                $
-              </span>
-            </span>
-          ))}
-        </div>
+              {SUNBURST_WEDGES.map((points, idx) => (
+                <polygon key={`ray-${idx}`} points={points} fill={palette.rayPrimary} />
+              ))}
+            </svg>
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(circle at 50% 50%, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0.45) 55%, rgba(0,0,0,0.82) 100%)',
+              }}
+            />
+          </div>
 
-        {/* Fuegos artificiales lineales realistas en Canvas + chispas al revelar */}
-        <RealisticFireworksCanvas active={isReveal} />
-        {isReveal ? (
-          <div className="pointer-events-none absolute inset-0 z-[6] overflow-hidden" aria-hidden="true">
-            {SPARKS.map((spark) => (
+          {/* Lluvia de monedas doradas */}
+          <div className="pointer-events-none absolute inset-0 z-[5] overflow-hidden" aria-hidden="true">
+            {COINS.map((coin) => (
               <span
-                key={spark.id}
-                className="result-spark"
+                key={`coin-${coin.id}`}
+                className="result-coin-fall"
                 style={{
-                  left: spark.left,
-                  animationDelay: spark.delay,
-                  animationDuration: spark.duration,
-                  background: theme?.accent || '#f5c542',
+                  left: coin.left,
+                  width: `${coin.size}px`,
+                  height: `${coin.size}px`,
+                  animationDelay: coin.delay,
+                  animationDuration: coin.duration,
                 }}
-              />
+              >
+                <span
+                  className="result-coin-disc"
+                  style={{ animationDuration: coin.spinDuration }}
+                >
+                  $
+                </span>
+              </span>
             ))}
           </div>
-        ) : null}
 
-        {/* Encabezado del sorteo con el logo del juego */}
-        <div className="relative z-10 flex flex-col items-center gap-1.5">
-          {game?.logo || game?.assets?.logo ? (
-            <div className="result-pop mb-1 flex h-20 w-20 items-center justify-center md:h-28 md:w-28">
-              <img
-                src={game.logo || game.assets?.logo}
-                alt={`Logo ${game?.name || 'Juego'}`}
-                className="h-full w-full object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]"
-                style={{
-                  filter: `drop-shadow(0 0 18px ${palette.border}) drop-shadow(0 6px 14px rgba(0,0,0,0.85))`,
-                }}
-              />
+          {/* Fuegos artificiales lineales realistas en Canvas + chispas al revelar */}
+          <RealisticFireworksCanvas active={isReveal} />
+          {isReveal ? (
+            <div className="pointer-events-none absolute inset-0 z-[6] overflow-hidden" aria-hidden="true">
+              {SPARKS.map((spark) => (
+                <span
+                  key={spark.id}
+                  className="result-spark"
+                  style={{
+                    left: spark.left,
+                    animationDelay: spark.delay,
+                    animationDuration: spark.duration,
+                    background: theme?.accent || '#f5c542',
+                  }}
+                />
+              ))}
             </div>
           ) : null}
 
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <span
-              className="rounded-full border px-4 py-1 font-heading text-xs uppercase tracking-[0.28em] text-white/95 md:text-sm"
-              style={{
-                backgroundColor: 'rgba(0,0,0,0.55)',
-                borderColor: palette.border,
-              }}
-            >
-              {game?.name || 'Sorteo en vivo'}
-            </span>
-            {winnerTimeLabel ? (
-              <span
-                className="rounded-full border px-3.5 py-1 font-heading text-xs uppercase tracking-[0.18em] md:text-sm"
-                style={{
-                  backgroundColor: 'rgba(0,0,0,0.65)',
-                  borderColor: theme?.accent || '#f5c542',
-                  color: theme?.accent || '#f5c542',
-                }}
-              >
-                Sorteo {winnerTimeLabel}
-              </span>
-            ) : null}
-          </div>
-          <p
-            className="mt-0.5 font-heading text-lg uppercase tracking-[0.26em] drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] md:text-2xl"
-            style={{ color: theme?.accent || '#f5c542' }}
-          >
-            {isReveal
-              ? winnerTimeLabel
-                ? `¡Resultado oficial · ${winnerTimeLabel}!`
-                : '¡Resultado oficial!'
-              : 'Obteniendo resultado'}
-            {isReveal ? null : <span className="result-ellipsis" />}
-          </p>
-        </div>
-
-        {/* Centro: Cilindro de 3 rodillos (0-9) para Trio Activo o Animalito para los demas juegos */}
-        {isTrio ? (
-          <TrioSlotMachineRoller targetNumberLabel={winnerTripleLabel} />
-        ) : (
-          <div
-            className={`relative z-10 flex h-[54%] min-h-[200px] aspect-square items-center justify-center ${isReveal ? 'result-pop' : 'result-shake'
-              }`}
-          >
-            <div
-              className="pointer-events-none absolute inset-[-14%] rounded-full opacity-80"
-              style={{
-                background: `radial-gradient(circle, rgba(255,255,255,0.8) 0%, ${palette.rayPrimary} 42%, transparent 72%)`,
-              }}
-            />
-            <AnimalFace
-              sources={sources}
-              label={numberLabel}
-              className="relative z-10 h-full w-full text-8xl"
-            />
-          </div>
-        )}
-
-        {/* Parte inferior: SOLO LOS NUMEROS para Trio Activo, o Nombre + Numero para los demas */}
-        {isTrio ? (
-          <div className="relative z-10 flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-[#fde047] bg-black/85 px-10 py-3 shadow-[0_0_28px_rgba(245,197,66,0.45)]">
-            <span
-              className={`font-heading text-5xl tracking-[0.24em] text-[#fde047] md:text-7xl ${isReveal ? 'result-pop' : ''
-                }`}
-            >
-              {isReveal ? winnerTripleLabel : '· · ·'}
-            </span>
-            {isReveal && winnerTimeLabel ? (
-              <span className="font-heading text-sm uppercase tracking-[0.22em] text-white/80 md:text-base">
-                {winnerTimeLabel}
-              </span>
-            ) : null}
-          </div>
-        ) : (
-          <div className="relative z-10 flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/25 bg-black/82 px-6 py-3">
-            <div className="flex flex-wrap items-center justify-center gap-4">
-              <span className="font-heading text-4xl uppercase tracking-[0.06em] text-white md:text-6xl">
-                {isReveal ? shown?.name || numberLabel : '· · ·'}
-              </span>
-              {isReveal ? (
-                <span
-                  className="result-pop inline-flex h-14 min-w-14 items-center justify-center rounded-xl border-2 border-white/80 px-3 font-heading text-3xl text-white shadow-lg md:h-16 md:min-w-16 md:text-5xl"
-                  style={{ backgroundColor: palette.badgeBg }}
-                >
-                  {numberLabel}
-                </span>
+          {/* Encabezado del sorteo con el logo del juego */}
+            <div className="relative z-20 flex flex-col items-center gap-1.5 [transform:translate3d(0,0,0)]">
+              {game?.logo || game?.assets?.logo ? (
+                <div className="result-pop mb-1 flex h-20 w-20 items-center justify-center md:h-28 md:w-28">
+                  <img
+                    src={game.logo || game.assets?.logo}
+                    alt={`Logo ${game?.name || 'Juego'}`}
+                    className="h-full w-full object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]"
+                    style={{
+                      filter: `drop-shadow(0 0 18px ${palette.border}) drop-shadow(0 6px 14px rgba(0,0,0,0.85))`,
+                    }}
+                  />
+                </div>
               ) : null}
-            </div>
-            {isReveal && winnerTimeLabel ? (
-              <span
-                className="font-heading text-base uppercase tracking-[0.22em] md:text-xl"
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <span
+                  className="rounded-full border px-4 py-1 font-heading text-xs uppercase tracking-[0.28em] text-white/95 md:text-sm"
+                  style={{
+                    backgroundColor: 'rgba(0,0,0,0.55)',
+                    borderColor: palette.border,
+                  }}
+                >
+                  {game?.name || 'Sorteo en vivo'}
+                </span>
+                {winnerTimeLabel ? (
+                  <span
+                    className="rounded-full border px-3.5 py-1 font-heading text-xs uppercase tracking-[0.18em] md:text-sm"
+                    style={{
+                      backgroundColor: 'rgba(0,0,0,0.65)',
+                      borderColor: theme?.accent || '#f5c542',
+                      color: theme?.accent || '#f5c542',
+                    }}
+                  >
+                    Sorteo {winnerTimeLabel}
+                  </span>
+                ) : null}
+              </div>
+              <p
+                className="mt-0.5 font-heading text-lg uppercase tracking-[0.26em] drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] md:text-2xl"
                 style={{ color: theme?.accent || '#f5c542' }}
               >
-                Hora del sorteo: {winnerTimeLabel}
-              </span>
+                {isReveal
+                  ? winnerTimeLabel
+                    ? `¡Resultado oficial · ${winnerTimeLabel}!`
+                    : '¡Resultado oficial!'
+                  : 'Obteniendo resultado'}
+                {isReveal ? null : <span className="result-ellipsis" />}
+              </p>
+            </div>
+
+            {/* Centro: Cilindro de 3 rodillos (0-9) para Trio Activo o Animalito para los demas juegos */}
+            {isTrio ? (
+              <TrioSlotMachineRoller targetNumberLabel={winnerTripleLabel} />
+            ) : (
+              <div
+                className={`relative z-10 flex h-[54%] min-h-[200px] aspect-square items-center justify-center ${isReveal ? 'result-pop' : 'result-shake'
+                  }`}
+              >
+                <div
+                  className="pointer-events-none absolute inset-[-14%] rounded-full opacity-80"
+                  style={{
+                    background: `radial-gradient(circle, rgba(255,255,255,0.8) 0%, ${palette.rayPrimary} 42%, transparent 72%)`,
+                  }}
+                />
+                <AnimalFace
+                  sources={sources}
+                  label={numberLabel}
+                  className="relative z-10 h-full w-full text-8xl"
+                />
+              </div>
+            )}
+
+            {/* Parte inferior: SOLO LOS NUMEROS para Trio Activo, o Nombre + Numero para los demas */}
+            {isTrio ? (
+                <div
+                  className="relative z-20 flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-[#fde047] bg-[#0b0b0b] px-10 py-3 shadow-[0_0_28px_rgba(245,197,66,0.45)] [transform:translate3d(0,0,0)]"
+                >
+                  <span
+              className={`font-heading text-7xl tracking-[0.24em] text-[#fde047] ${isReveal ? 'result-pop' : ''
+                      }`}
+                  >
+                    {isReveal ? winnerTripleLabel : '· · ·'}
+                  </span>
+                  {isReveal && winnerTimeLabel ? (
+                      <span className="font-heading text-base uppercase tracking-[0.22em] text-white/80">
+                        {winnerTimeLabel}
+                      </span>
             ) : null}
-          </div>
+                    </div>
+                  ) : (
+                      <div className="relative z-20 flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/25 bg-[#0b0b0b]/90 px-6 py-3 [transform:translate3d(0,0,0)]">
+                        <div className="flex flex-wrap items-center justify-center gap-4">
+                          <span className="font-heading text-4xl uppercase tracking-[0.06em] text-white md:text-6xl">
+                            {isReveal ? shown?.name || numberLabel : '· · ·'}
+                          </span>
+                          {isReveal ? (
+                            <span
+                              className="result-pop inline-flex h-14 min-w-14 items-center justify-center rounded-xl border-2 border-white/80 px-3 font-heading text-3xl text-white shadow-lg md:h-16 md:min-w-16 md:text-5xl"
+                              style={{ backgroundColor: palette.badgeBg }}
+                            >
+                              {numberLabel}
+                            </span>
+                          ) : null}
+                        </div>
+                        {isReveal && winnerTimeLabel ? (
+                          <span
+                            className="font-heading text-base uppercase tracking-[0.22em] md:text-xl"
+                            style={{ color: theme?.accent || '#f5c542' }}
+                          >
+                            Hora del sorteo: {winnerTimeLabel}
+                          </span>
+                        ) : null}
+                      </div>
         )}
-      </div>
+                    </div>
     </div>
-  )
+                )
 }

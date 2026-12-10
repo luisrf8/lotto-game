@@ -1135,7 +1135,7 @@ export const VideoPlayer = ({
                   '--scroll-border': theme.scrollBorder,
                 }}
               >
-                {isLoadingResults || winnerFeed.length === 0 ? (
+                {isLoadingResults ? (
                   <div
                     className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed px-3 py-6 text-center"
                     style={{ background: theme.card, borderColor: theme.border }}
@@ -1146,6 +1146,15 @@ export const VideoPlayer = ({
                     />
                     <p className="font-heading text-xs uppercase tracking-[0.12em] text-white/80">
                       Cargando resultados...
+                    </p>
+                  </div>
+                ) : winnerFeed.length === 0 ? (
+                  <div
+                    className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed px-3 py-6 text-center"
+                    style={{ background: theme.card, borderColor: theme.border }}
+                  >
+                    <p className="font-heading text-xs uppercase tracking-[0.12em] text-white/80">
+                      Esperando sorteos de hoy...
                     </p>
                   </div>
                 ) : (
@@ -1308,156 +1317,157 @@ export const VideoPlayer = ({
               </div>
             </aside>
 
-            <main className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-              <section className="relative min-h-[300px] flex-1 overflow-hidden">
-                {heroSlides.length > 0 && heroSlides[0].type === 'ad' ? (
-                  <AdBannerCarousel
-                    slides={heroSlides}
-                    selectedGameId={selectedGame?.id}
-                    accentColor={theme.accent}
-                    backgroundImage={heroBackground}
-                    minDurationMs={syncMeta.adMinDurationMs}
-                    maxDurationMs={syncMeta.adMaxDurationMs}
-                    paused={Boolean(revealEvent)}
+      <main className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+        <section className="relative min-h-[300px] flex-1 overflow-hidden">
+          {heroSlides.length > 0 && heroSlides[0].type === 'ad' ? (
+            <AdBannerCarousel
+              slides={heroSlides}
+              selectedGameId={selectedGame?.id}
+              accentColor={theme.accent}
+              backgroundImage={heroBackground}
+              minDurationMs={syncMeta.adMinDurationMs}
+              maxDurationMs={syncMeta.adMaxDurationMs}
+              paused={Boolean(revealEvent)}
+            />
+          ) : activeHeroSlide ? (
+            <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundImage: heroBackground }}>
+              {activeHeroSlide.type === 'ad' ? (
+                <img
+                  src={activeHeroSlide.image}
+                  alt={activeHeroSlide.title}
+                  className="h-full w-full object-cover"
+                  loading="lazy"
+                />
+              ) : activeHeroSlide.type === 'ruleta' ? (
+                <div className="relative h-[92%] w-[96%] overflow-hidden rounded-[28px] border border-[#d7dce4] bg-white shadow-[0_20px_60px_rgba(3,8,20,0.24)]">
+                  <div
+                    className="absolute inset-0 bg-white"
+                    style={{ backgroundImage: 'none' }}
                   />
-                ) : activeHeroSlide ? (
-                  <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundImage: heroBackground }}>
-                    {activeHeroSlide.type === 'ad' ? (
+                  <div className="relative z-10 flex h-full w-full items-center justify-center p-4">
+                    <img
+                      src={activeHeroSlide.image}
+                      alt={activeHeroSlide.title}
+                      className="h-full w-full object-contain"
+                      loading="lazy"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className="relative h-[92%] w-[96%] overflow-hidden rounded-[28px] border border-white/20 bg-black shadow-[0_28px_80px_rgba(3,8,20,0.62)]"
+                  style={{
+                    boxShadow: `0 28px 80px ${heroPalette.primary}33`,
+                  }}
+                >
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      backgroundImage: `linear-gradient(135deg, ${heroPalette.primary}22 0%, ${heroPalette.secondary}12 100%), url("${activeHeroSlide.image}")`,
+                      backgroundPosition: 'center',
+                      backgroundRepeat: 'no-repeat',
+                      backgroundSize: 'cover, contain',
+                    }}
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/35" />
+                  <div className="relative z-10 flex h-full flex-col">
+                    <div className="flex items-center justify-between gap-3 px-4 py-3 text-white/90">
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-white/70">
+                          {activeHeroSlide.title}
+                        </p>
+                        <p className="font-heading text-lg uppercase text-white">{selectedGame?.name}</p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: heroPalette.primary }} />
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: heroPalette.secondary }} />
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: heroPalette.accent }} />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-1 items-center justify-center px-4 pb-4">
                       <img
                         src={activeHeroSlide.image}
                         alt={activeHeroSlide.title}
-                        className="h-full w-full object-cover"
+                        className="max-h-full max-w-full rounded-2xl border border-white/10 bg-black/10 object-contain shadow-2xl h-[88%]"
                         loading="lazy"
                       />
-                    ) : activeHeroSlide.type === 'ruleta' ? (
-                      <div className="relative h-[92%] w-[96%] overflow-hidden rounded-[28px] border border-[#d7dce4] bg-white shadow-[0_20px_60px_rgba(3,8,20,0.24)]">
-                        <div
-                          className="absolute inset-0 bg-white"
-                          style={{ backgroundImage: 'none' }}
-                        />
-                        <div className="relative z-10 flex h-full w-full items-center justify-center p-4">
-                          <img
-                            src={activeHeroSlide.image}
-                            alt={activeHeroSlide.title}
-                            className="h-full w-full object-contain"
-                            loading="lazy"
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <div
-                        className="relative h-[92%] w-[96%] overflow-hidden rounded-[28px] border border-white/20 bg-black shadow-[0_28px_80px_rgba(3,8,20,0.62)]"
-                        style={{
-                          boxShadow: `0 28px 80px ${heroPalette.primary}33`,
-                        }}
-                      >
-                        <div
-                          className="absolute inset-0"
-                          style={{
-                            backgroundImage: `linear-gradient(135deg, ${heroPalette.primary}22 0%, ${heroPalette.secondary}12 100%), url("${activeHeroSlide.image}")`,
-                            backgroundPosition: 'center',
-                            backgroundRepeat: 'no-repeat',
-                            backgroundSize: 'cover, contain',
-                          }}
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/35" />
-                        <div className="relative z-10 flex h-full flex-col">
-                          <div className="flex items-center justify-between gap-3 px-4 py-3 text-white/90">
-                            <div>
-                              <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-white/70">
-                                {activeHeroSlide.title}
-                              </p>
-                              <p className="font-heading text-lg uppercase text-white">{selectedGame?.name}</p>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: heroPalette.primary }} />
-                              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: heroPalette.secondary }} />
-                              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: heroPalette.accent }} />
-                            </div>
-                          </div>
-
-                          <div className="flex flex-1 items-center justify-center px-4 pb-4">
-                            <img
-                              src={activeHeroSlide.image}
-                              alt={activeHeroSlide.title}
-                              className="max-h-full max-w-full rounded-2xl border border-white/10 bg-black/10 object-contain shadow-2xl h-[88%]"
-                              loading="lazy"
-                            />
-                          </div>
-
-                          {activeHeroSlide.type === 'tabloide' ? (
-                            <div className="border-t border-white/10 bg-black/35 px-4 py-3 text-white/90 backdrop-blur-sm">
-                              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/70">
-                                Tabloide activo
-                              </p>
-                              <p className="mt-1 text-sm text-white/85">
-                                Se muestra dentro de la sección de publicidad intercalada.
-                              </p>
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="absolute inset-0" style={{ backgroundImage: heroBackground }} />
-                )}
-
-                {revealEvent ? (
-                  <ResultRevealOverlay
-                    key={revealEvent.key}
-                    winner={revealEvent.winner}
-                    game={visualGames.find((item) => item.id === revealEvent.gameId) || selectedGame}
-                    theme={GAME_THEMES[revealEvent.gameId] || theme}
-                    digits={(visualGames.find((item) => item.id === revealEvent.gameId) || selectedGame)?.assets?.animalitoDigits || 2}
-                    getImageSources={getRevealImageSources}
-                    onDone={handleRevealDone}
-                  />
-                ) : null}
-
-                {winnerVideoPlayback ? (
-                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#0b1220]/45 backdrop-blur-[2px]">
-                    <div
-                      className={`relative h-[94%] w-[30%] overflow-hidden rounded-[28px] border border-white/20 bg-black shadow-[0_28px_80px_rgba(3,8,20,0.62)] transition-all duration-300 ease-out ${winnerModalClassName}`}
-                    >
-                      <video
-                        key={winnerVideoPlayback.key}
-                        src={winnerVideoPlayback.src}
-                        className="winner-video-el pointer-events-none h-full w-full object-contain"
-                        autoPlay
-                        muted
-                        playsInline
-                        controls={false}
-                        tabIndex={-1}
-                        disablePictureInPicture
-                        controlsList="nodownload noplaybackrate noremoteplayback"
-                        onEnded={handleWinnerVideoEnded}
-                        onError={handleWinnerVideoError}
-                      />
                     </div>
-                  </div>
-                ) : null}
-              </section>
-            </main>
 
-            {!isTrioActivo ? (
-              <aside
-                className="flex min-h-0 min-w-0 flex-col overflow-hidden border-l"
-                style={{ background: theme.sidebar, borderColor: theme.border }}
-              >
-                <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-0.5">
-                  <img
-                    src={gamePanoImage}
-                    alt={`Paño de jugadas ${selectedGame?.name || 'Lotto Activo'}`}
-                    className="block h-full w-full object-fill"
-                    loading="lazy"
-                  />
+                    {activeHeroSlide.type === 'tabloide' ? (
+                      <div className="border-t border-white/10 bg-black/35 px-4 py-3 text-white/90 backdrop-blur-sm">
+                        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/70">
+                          Tabloide activo
+                        </p>
+                        <p className="mt-1 text-sm text-white/85">
+                          Se muestra dentro de la sección de publicidad intercalada.
+                        </p>
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
-              </aside>
-            ) : null}
+              )}
+            </div>
+          ) : (
+            <div className="absolute inset-0" style={{ backgroundImage: heroBackground }} />
+          )}
+
+          {revealEvent ? (
+            <ResultRevealOverlay
+              key={revealEvent.key}
+              winner={revealEvent.winner}
+              game={visualGames.find((item) => item.id === revealEvent.gameId) || selectedGame}
+              theme={GAME_THEMES[revealEvent.gameId] || theme}
+              digits={(visualGames.find((item) => item.id === revealEvent.gameId) || selectedGame)?.assets?.animalitoDigits || 2}
+              getImageSources={getRevealImageSources}
+              onDone={handleRevealDone}
+            />
+          ) : null}
+
+          {winnerVideoPlayback ? (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#0b1220]/45 backdrop-blur-[2px]">
+              <div
+                className={`relative h-[94%] w-[30%] overflow-hidden rounded-[28px] border border-white/20 bg-black shadow-[0_28px_80px_rgba(3,8,20,0.62)] transition-all duration-300 ease-out ${winnerModalClassName}`}
+              >
+                <video
+                  key={winnerVideoPlayback.key}
+                  src={winnerVideoPlayback.src}
+                  className="winner-video-el pointer-events-none h-full w-full object-contain"
+                  autoPlay
+                  muted
+                  playsInline
+                  controls={false}
+                  tabIndex={-1}
+                  disablePictureInPicture
+                  controlsList="nodownload noplaybackrate noremoteplayback"
+                  onEnded={handleWinnerVideoEnded}
+                  onError={handleWinnerVideoError}
+                />
+              </div>
+            </div>
+          ) : null}
+        </section>
+      </main>
+
+      {!isTrioActivo ? (
+        <aside
+          className="flex min-h-0 min-w-0 flex-col overflow-hidden border-l"
+          style={{ background: theme.sidebar, borderColor: theme.border }}
+        >
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-0.5">
+            <img
+              src={gamePanoImage}
+              alt={`Paño de jugadas ${selectedGame?.name || 'Lotto Activo'}`}
+              className="block h-full w-full object-fill"
+              loading="lazy"
+            />
           </div>
-        )}
-      </div>
-    </Panel>
+        </aside>
+      ) : null}
+    </div>
+  )
+}
+      </div >
+    </Panel >
   )
 }

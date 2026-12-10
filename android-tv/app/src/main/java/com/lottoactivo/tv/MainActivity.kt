@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity() {
         private const val DESKTOP_USER_AGENT =
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         private const val RETRY_INTERVAL_MS = 10_000L
+        private const val DAILY_ROLLOVER_CHECK_MS = 300_000L
         private const val BACK_EXIT_WINDOW_MS = 2_500L
     }
 
@@ -55,9 +56,22 @@ class MainActivity : AppCompatActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var retryRunnable: Runnable? = null
+    private var dailyRolloverRunnable: Runnable? = null
+    private var lastLoadedDayKey: String = currentDayKey()
     private var lastBackPressAt = 0L
     private var hasMainFrameError = false
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    private fun currentDayKey(): String {
+        val cal = java.util.Calendar.getInstance()
+        return String.format(
+            java.util.Locale.US,
+            "%04d-%02d-%02d",
+            cal.get(java.util.Calendar.YEAR),
+            cal.get(java.util.Calendar.MONTH) + 1,
+            cal.get(java.util.Calendar.DAY_OF_MONTH)
+        )
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,7 +93,8 @@ class MainActivity : AppCompatActivity() {
 
         configureWebView()
         registerNetworkRecovery()
-        loadConfiguredUrl()
+        loadConfiguredUrl(clearCache = true)
+        startDailyRolloverWatcher()
     }
 
     override fun onResume() {
@@ -87,6 +102,10 @@ class MainActivity : AppCompatActivity() {
         enableImmersiveFullscreen()
         webView.onResume()
         webView.requestFocus()
+        val today = currentDayKey()
+        if (today != lastLoadedDayKey) {
+            loadConfiguredUrl(clearCache = true)
+        }
     }
 
     override fun onPause() {
@@ -96,6 +115,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         cancelAutoRetry()
+        stopDailyRolloverWatcher()
         unregisterNetworkRecovery()
         webView.destroy()
         super.onDestroy()
@@ -137,7 +157,7 @@ class MainActivity : AppCompatActivity() {
             userAgentString = DESKTOP_USER_AGENT
             builtInZoomControls = false
             displayZoomControls = false
-            cacheMode = WebSettings.LOAD_DEFAULT
+            cacheMode = WebSettings.LOAD_NO_CACHE
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 safeBrowsingEnabled = false
@@ -228,12 +248,35 @@ class MainActivity : AppCompatActivity() {
     private fun loadConfiguredUrl(clearCache: Boolean = false) {
         cancelAutoRetry()
         hasMainFrameError = false
+        lastLoadedDayKey = currentDayKey()
         if (clearCache) {
             webView.clearCache(true)
         }
         errorOverlay.visibility = View.GONE
         webView.visibility = View.VISIBLE
         webView.loadUrl(getSavedAppUrl())
+    }
+
+    private fun startDailyRolloverWatcher() {
+        stopDailyRolloverWatcher()
+        val runnable = object : Runnable {
+            override fun run() {
+                if (!isFinishing && !isDestroyed) {
+                    val today = currentDayKey()
+                    if (today != lastLoadedDayKey) {
+                        loadConfiguredUrl(clearCache = true)
+                    }
+                    mainHandler.postDelayed(this, DAILY_ROLLOVER_CHECK_MS)
+                }
+            }
+        }
+        dailyRolloverRunnable = runnable
+        mainHandler.postDelayed(runnable, DAILY_ROLLOVER_CHECK_MS)
+    }
+
+    private fun stopDailyRolloverWatcher() {
+        dailyRolloverRunnable?.let { mainHandler.removeCallbacks(it) }
+        dailyRolloverRunnable = null
     }
 
     private fun showErrorState(message: String) {

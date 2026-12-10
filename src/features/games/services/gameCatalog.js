@@ -536,131 +536,177 @@ const resolveAnimalByNumber = (animalitos = [], number, digits = 2) => {
   })
 }
 
-const normalizeOfficialResults = ({ entries, animalitos, digits = 2 }) => {
-  const normalized = []
+  const normalizeIsoDateString = (rawDate) => {
+    if (!rawDate) return null
+    const str = String(rawDate).trim()
+    const isoMatch = str.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
+    if (isoMatch) {
+      return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`
+    }
+    const latamMatch = str.match(/(\d{1,2})[-/](\d{1,2})[-/](\d{4})/)
+    if (latamMatch) {
+      return `${latamMatch[3]}-${latamMatch[2].padStart(2, '0')}-${latamMatch[1].padStart(2, '0')}`
+    }
+    return null
+  }
 
-  entries.forEach((entry) => {
-    const numberValue = pickOfficialEntryValue(entry, [
-      'number',
-      'Number',
-      'numero',
-      'Numero',
-      'num',
-      'Num',
-      'result',
-      'Result',
-      'resultado',
-      'Resultado',
-      'winner',
-      'Winner',
-      'animal',
-      'Animal',
-      'A',
-      'B',
-      'C',
-    ])
+  const parseHorarioToMinutes = (rawHorario) => {
+    if (!rawHorario) return null
+    const str = String(rawHorario).trim()
+    const match = str.match(/(?:T|\s|^)(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*(a\.?\s*m\.?|p\.?\s*m\.?))?/i)
+    if (!match) return null
+    let h = Number(match[1])
+    const m = Number(match[2])
+    const meridiem = (match[3] || '').toLowerCase()
+    if (meridiem.startsWith('p') && h < 12) h += 12
+    if (meridiem.startsWith('a') && h === 12) h = 0
+    return h * 60 + m
+  }
 
-    const normalizedNumber = normalizeWinnerNumber(numberValue, digits)
-    if (normalizedNumber === null || normalizedNumber === undefined) return
+  const normalizeOfficialResults = ({ entries, animalitos, digits = 2, expectedDate = '' }) => {
+    const normalized = []
+    const now = new Date()
+    const localTodayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const targetDateIso = normalizeIsoDateString(expectedDate) || localTodayIso
+    const isCheckingToday = targetDateIso === localTodayIso
+    const nowTotalMinutes = now.getHours() * 60 + now.getMinutes()
 
-    const matchedAnimal = resolveAnimalByNumber(animalitos, normalizedNumber, digits)
-    const entryName = pickOfficialEntryValue(entry, [
-      'name',
-      'Name',
-      'nombre',
-      'Nombre',
-      'animalName',
-      'AnimalName',
-      'animalito',
-      'Animalito',
-      'descripcion',
-      'Descripcion',
-      'description',
-      'Description',
-    ])
+    entries.forEach((entry) => {
+      const numberValue = pickOfficialEntryValue(entry, [
+        'number',
+        'Number',
+        'numero',
+        'Numero',
+        'num',
+        'Num',
+        'result',
+        'Result',
+        'resultado',
+        'Resultado',
+        'winner',
+        'Winner',
+        'animal',
+        'Animal',
+        'A',
+        'B',
+        'C',
+      ])
 
-    const horarioValue = pickOfficialEntryValue(entry, [
-      'horario',
-      'Horario',
-      'time',
-      'Time',
-      'hora',
-      'Hora',
-      'drawnAt',
-      'DrawnAt',
-      'hour',
-      'Hour',
-    ])
+      const normalizedNumber = normalizeWinnerNumber(numberValue, digits)
+      if (normalizedNumber === null || normalizedNumber === undefined) return
 
-    const fechaValue = pickOfficialEntryValue(entry, [
-      'fecha',
-      'Fecha',
-      'date',
-      'Date',
-    ])
+      const matchedAnimal = resolveAnimalByNumber(animalitos, normalizedNumber, digits)
+      const entryName = pickOfficialEntryValue(entry, [
+        'name',
+        'Name',
+        'nombre',
+        'Nombre',
+        'animalName',
+        'AnimalName',
+        'animalito',
+        'Animalito',
+        'descripcion',
+        'Descripcion',
+        'description',
+        'Description',
+      ])
 
-    const animalObj = matchedAnimal
-      ? { ...matchedAnimal }
-      : {
-        number: normalizedNumber,
-        name: entryName || `Resultado ${String(normalizedNumber).padStart(digits, '0')}`,
-        icon: digits >= 3 ? '🎲' : '🐾',
+      const horarioValue = pickOfficialEntryValue(entry, [
+        'horario',
+        'Horario',
+        'time',
+        'Time',
+        'hora',
+        'Hora',
+        'drawnAt',
+        'DrawnAt',
+        'hour',
+        'Hour',
+      ])
+
+      const fechaValue = pickOfficialEntryValue(entry, [
+        'fecha',
+        'Fecha',
+        'date',
+        'Date',
+      ])
+
+      const animalObj = matchedAnimal
+        ? { ...matchedAnimal }
+        : {
+          number: normalizedNumber,
+          name: entryName || `Resultado ${String(normalizedNumber).padStart(digits, '0')}`,
+          icon: digits >= 3 ? '🎲' : '🐾',
+        }
+
+      if (entryName) {
+        animalObj.name = entryName
       }
 
-    if (entryName) {
-      animalObj.name = entryName
-    }
+      if (horarioValue) {
+        animalObj.horario = String(horarioValue).trim()
+      }
 
-    if (horarioValue) {
-      animalObj.horario = String(horarioValue).trim()
-    }
+      if (fechaValue) {
+        animalObj.fecha = String(fechaValue).trim()
+      }
 
-    if (fechaValue) {
-      animalObj.fecha = String(fechaValue).trim()
-    }
+      // 1) Descarta resultados de dias anteriores si la API devolvio fecha distinta a hoy
+      const entryIsoDate = normalizeIsoDateString(animalObj.fecha || animalObj.horario)
+      if (entryIsoDate && entryIsoDate !== targetDateIso) {
+        return
+      }
 
-    if (animalObj.horario && animalObj.fecha) {
-      animalObj.drawnAt = `${animalObj.fecha}T${animalObj.horario}`
-    } else if (animalObj.horario) {
-      const todayStr = getCurrentOfficialApiDate()
-      animalObj.drawnAt = `${todayStr}T${animalObj.horario}`
-    }
+      // 2) Si consultamos HOY y la API devolvio horarios futuros (ej. 07:00 PM a las 09:30 AM),
+      //    son resultados rezagados de ayer: se descartan para mantener la lista del dia limpia.
+      if (isCheckingToday && animalObj.horario) {
+        const entryMinutes = parseHorarioToMinutes(animalObj.horario)
+        if (entryMinutes !== null && entryMinutes > nowTotalMinutes + 20) {
+          return
+        }
+      }
 
-    normalized.push(animalObj)
-  })
+      if (animalObj.horario && animalObj.fecha) {
+        animalObj.drawnAt = `${entryIsoDate || animalObj.fecha}T${animalObj.horario}`
+      } else if (animalObj.horario) {
+        animalObj.drawnAt = `${targetDateIso}T${animalObj.horario}`
+      }
 
-  const seen = new Set()
-  const filtered = normalized.filter((item) => {
-    const key = `${String(item.number)}-${item.horario || item.drawnAt || ''}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+      normalized.push(animalObj)
+    })
 
-  return filtered.sort((a, b) => {
-    const timeA = a.drawnAt || a.horario || ''
-    const timeB = b.drawnAt || b.horario || ''
-    if (timeA < timeB) return 1
-    if (timeA > timeB) return -1
-    return 0
-  })
-}
+    const seen = new Set()
+    const filtered = normalized.filter((item) => {
+      const key = `${String(item.number)}-${item.horario || item.drawnAt || ''}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
 
-const loadBasePayload = async (game) => {
-  if (typeof game.buildData === 'function') {
-    return Promise.resolve(game.buildData())
+    return filtered.sort((a, b) => {
+      const timeA = a.drawnAt || a.horario || ''
+      const timeB = b.drawnAt || b.horario || ''
+      if (timeA < timeB) return 1
+      if (timeA > timeB) return -1
+      return 0
+    })
   }
 
-  const response = await fetch(game.apiPath, { method: 'GET', cache: 'no-store' })
+  const loadBasePayload = async (game) => {
+    if (typeof game.buildData === 'function') {
+      return Promise.resolve(game.buildData())
+    }
 
-  if (!response.ok) {
-    throw new Error(`No se pudo cargar ${game.apiPath}`)
+    const response = await fetch(game.apiPath, { method: 'GET', cache: 'no-store' })
+
+    if (!response.ok) {
+      throw new Error(`No se pudo cargar ${game.apiPath}`)
+    }
+
+    return response.json()
   }
 
-  return response.json()
-}
-
-const resolveOfficialApiDate = (dateOverride) => {
+  const resolveOfficialApiDate = (dateOverride) => {
     if (typeof dateOverride === 'string' && dateOverride.trim() !== '') {
       return dateOverride.trim()
     }
@@ -803,7 +849,12 @@ const resolveOfficialApiDate = (dateOverride) => {
 
     const payload = await response.json()
     const entries = normalizeApiEntries(payload)
-    const normalized = normalizeOfficialResults({ entries, animalitos, digits })
+    const normalized = normalizeOfficialResults({
+      entries,
+      animalitos,
+      digits,
+      expectedDate: effectiveDate,
+    })
 
     updateRequestMonitor({
       monitorKey,
@@ -1026,41 +1077,41 @@ const resolveOfficialApiDate = (dateOverride) => {
 
     try {
       officialLastResults = await fetchOfficialApiResults(game.id, animalitos, digits)
-        if (Array.isArray(officialLastResults)) {
-          officialRequestSucceeded = true
-          lastSuccessfulOfficialResultsByGame[game.id] = {
-            date: currentApiDate,
-            results: officialLastResults,
-          }
+      if (Array.isArray(officialLastResults)) {
+        officialRequestSucceeded = true
+        lastSuccessfulOfficialResultsByGame[game.id] = {
+          date: currentApiDate,
+          results: officialLastResults,
         }
-      } catch {
-        const cached = lastSuccessfulOfficialResultsByGame[game.id]
-        officialLastResults = cached && cached.date === currentApiDate ? cached.results : null
       }
-
-  const cachedToday =
-        lastSuccessfulOfficialResultsByGame[game.id]?.date === currentApiDate
-          ? lastSuccessfulOfficialResultsByGame[game.id].results
-          : null
-
-      const resolvedResults = officialRequestSucceeded
-        ? officialLastResults
-        : Array.isArray(cachedToday)
-          ? cachedToday
-          : LOTTO_ACTIVO_OFFICIAL_API.enabled
-            ? []
-            : Array.isArray(payload.lastResults)
-              ? payload.lastResults
-              : []
-
-      return {
-        ...game,
-        ...payload,
-        assets: game.assets,
-        id: game.id,
-        name: payload.name || game.name,
-        streamLabel: payload.streamLabel || game.streamLabel,
-        lastResults: resolvedResults,
-        apiDate: currentApiDate,
-      }
+    } catch {
+      const cached = lastSuccessfulOfficialResultsByGame[game.id]
+      officialLastResults = cached && cached.date === currentApiDate ? cached.results : null
     }
+
+    const cachedToday =
+      lastSuccessfulOfficialResultsByGame[game.id]?.date === currentApiDate
+        ? lastSuccessfulOfficialResultsByGame[game.id].results
+        : null
+
+    const resolvedResults = officialRequestSucceeded
+      ? officialLastResults
+      : Array.isArray(cachedToday)
+        ? cachedToday
+        : LOTTO_ACTIVO_OFFICIAL_API.enabled
+          ? []
+          : Array.isArray(payload.lastResults)
+            ? payload.lastResults
+            : []
+
+    return {
+      ...game,
+      ...payload,
+      assets: game.assets,
+      id: game.id,
+      name: payload.name || game.name,
+      streamLabel: payload.streamLabel || game.streamLabel,
+      lastResults: resolvedResults,
+      apiDate: currentApiDate,
+    }
+  }
