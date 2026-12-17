@@ -275,7 +275,7 @@ const createAnimalitoImageResolver = (basePath, options = {}) => {
 const GAME_ASSETS = {
   [GAME_IDS.LOTTO_ACTIVO]: {
     logo: '/mock-api/games/lotto-activo/logo/logo-circular.png',
-    pano: '/mock-api/games/lotto-activo/pano/pano-vertical.png?v=2',
+    pano: 'https://lh3.googleusercontent.com/d/1o3ZvioZ_GE8pCTvv28rmBwtnplotUIWM=w1920',
     animalitoDigits: 2,
     animalitoImageResolver: createAnimalitoImageResolver('/mock-api/games/lotto-activo/animalitos', {
       digits: 2,
@@ -284,7 +284,7 @@ const GAME_ASSETS = {
   },
   [GAME_IDS.LOTTO_INTER]: {
     logo: '/mock-api/games/lotto-internacional/logo/logo-circular.png',
-    pano: '/mock-api/games/lotto-internacional/pano/pano-vertical.png?v=2',
+    pano: 'https://lh3.googleusercontent.com/d/14Ky7tdVjiIL47Z49zB1ieyxWEAB0Worb=w1920',
     animalitoDigits: 2,
     animalitoImageResolver: createAnimalitoImageResolver(
       '/mock-api/games/lotto-internacional/animalitos',
@@ -296,7 +296,7 @@ const GAME_ASSETS = {
   },
   [GAME_IDS.PATRONUS]: {
     logo: '/mock-api/games/patronus/logo/logo-circular.png',
-    pano: '/mock-api/games/patronus/pano/pano-vertical.png?v=2',
+    pano: 'https://lh3.googleusercontent.com/d/1ktrees_EG2XOxtgl73TUnmP_EOvkqRkI=w1920',
     ruleta: '/mock-api/games/patronus/ruleta/ruleta.png',
     tabloide: ['/mock-api/games/patronus/tabloide/tabloide.png', '/mock-api/games/patronus/tabloide/tabloide2.png'],
     animalitoDigits: 2,

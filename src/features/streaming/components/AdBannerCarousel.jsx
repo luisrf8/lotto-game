@@ -29,6 +29,7 @@ const inFlightVideoFetches = new Map()
 
 const preloadVideoToBlob = (rawUrl) => {
   if (!rawUrl) return Promise.resolve(null)
+  const resolvedUrl = resolveDriveVideoUrl(rawUrl)
   if (preloadedVideoBlobs.has(rawUrl)) {
     return Promise.resolve(preloadedVideoBlobs.get(rawUrl))
   }
@@ -36,7 +37,7 @@ const preloadVideoToBlob = (rawUrl) => {
     return inFlightVideoFetches.get(rawUrl)
   }
 
-  const request = fetch(encodeURI(rawUrl), { method: 'GET', cache: 'force-cache' })
+  const request = fetch(resolvedUrl, { method: 'GET', mode: 'cors', cache: 'force-cache' })
     .then((response) => {
       if (!response.ok) return null
       return response.blob()
@@ -56,9 +57,44 @@ const preloadVideoToBlob = (rawUrl) => {
   return request
 }
 
+const resolveDriveVideoUrl = (rawUrl) => {
+  if (!rawUrl) return null
+  const driveId = extractDriveFileId(rawUrl)
+  if (driveId && /drive\.google\.com/i.test(rawUrl)) {
+    return `https://drive.usercontent.google.com/download?id=${driveId}&export=download`
+  }
+  return encodeURI(rawUrl)
+}
+
 const resolveVideoSource = (rawUrl) => {
   if (!rawUrl) return null
-  return preloadedVideoBlobs.get(rawUrl) || encodeURI(rawUrl)
+  return preloadedVideoBlobs.get(rawUrl) || resolveDriveVideoUrl(rawUrl)
+}
+
+const extractDriveFileId = (rawUrl) => {
+  if (!rawUrl || typeof rawUrl !== 'string') return null
+  const patterns = [
+    /[?&]id=([a-zA-Z0-9_-]+)/,
+    /lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/,
+    /\/d\/([a-zA-Z0-9_-]+)/,
+  ]
+  for (const pattern of patterns) {
+    const match = rawUrl.match(pattern)
+    if (match?.[1]) return match[1]
+  }
+  return null
+}
+
+const buildImageCandidates = (rawUrl) => {
+  if (!rawUrl) return []
+  const driveId = extractDriveFileId(rawUrl)
+  if (!driveId) return [encodeURI(rawUrl)]
+
+  return [
+    `https://lh3.googleusercontent.com/d/${driveId}=w1920`,
+    `https://drive.google.com/thumbnail?id=${driveId}&sz=w1920`,
+    `https://drive.google.com/uc?export=view&id=${driveId}`,
+  ]
 }
 
 const pickSlideDuration = (minMs = MIN_AD_DURATION_MS, maxMs = MAX_AD_DURATION_MS) => {
@@ -180,16 +216,27 @@ export const AdBannerCarousel = ({
     })
   }, [selectedGameId, slidesSignature, minDurationMs, maxDurationMs])
 
-  // Precarga todas las imagenes y descarga los videos MP4 secuencialmente en segundo plano
+  // Precarga todas las imagenes secuencialmente (evita saturar Google Drive con 20 peticiones simultaneas)
+  // y descarga los videos MP4 secuencialmente en segundo plano
   useEffect(() => {
     let cancelled = false
     const list = orderedSlidesRef.current
 
-    list.forEach((slide) => {
-      if (!slide?.image) return
-      const img = new Image()
-      img.src = encodeURI(slide.image)
-    })
+    const preloadImagesSequentially = async () => {
+      for (let i = 0; i < list.length; i += 1) {
+        if (cancelled) return
+        const candidates = buildImageCandidates(list[i]?.image)
+        if (candidates.length === 0) continue
+
+        await new Promise((resolve) => {
+          const img = new Image()
+          img.referrerPolicy = 'no-referrer'
+          img.onload = resolve
+          img.onerror = resolve
+          img.src = candidates[0]
+        })
+      }
+    }
 
     const preloadVideosSequentially = async () => {
       for (let i = 0; i < list.length; i += 1) {
@@ -200,6 +247,7 @@ export const AdBannerCarousel = ({
       }
     }
 
+    preloadImagesSequentially()
     preloadVideosSequentially()
 
     return () => {
@@ -417,13 +465,29 @@ export const AdBannerCarousel = ({
         aria-hidden={isStandby ? 'true' : undefined}
       >
         {/* Imagen HD siempre presente como base instantanea y respaldo sin pantallazos negros */}
-        {payload.slide.image ? (
-          <img
-            src={payload.slide.image}
-            alt={payload.slide.title || 'Publicidad'}
-            className="block h-full w-full object-fill"
-          />
-        ) : null}
+        {(() => {
+          const imageCandidates = buildImageCandidates(payload.slide.image)
+          if (imageCandidates.length === 0) return null
+          return (
+            <img
+              key={`${payload.slideIndex}-${imageCandidates[0]}`}
+              src={imageCandidates[0]}
+              alt={payload.slide.title || 'Publicidad'}
+              referrerPolicy="no-referrer"
+              data-fallback-index="0"
+              className="block h-full w-full object-fill"
+              onError={(event) => {
+                const currentIdx = Number(event.currentTarget.dataset.fallbackIndex || '0')
+                const nextIdx = currentIdx + 1
+                const nextSrc = imageCandidates[nextIdx]
+                if (nextSrc) {
+                  event.currentTarget.dataset.fallbackIndex = String(nextIdx)
+                  event.currentTarget.src = nextSrc
+                }
+              }}
+            />
+          )
+        })()}
 
         {/* Video MP4 pre-renderizado en 2do plano y promovido al frente al instante */}
         {hasVideo ? (
@@ -435,6 +499,8 @@ export const AdBannerCarousel = ({
             className={`pointer-events-none absolute inset-0 block h-full w-full object-fill transition-opacity duration-200 ${
               isVideoVisible ? 'opacity-100' : 'opacity-0'
             }`}
+            crossOrigin="anonymous"
+            referrerPolicy="no-referrer"
             preload="auto"
             autoPlay={isFront}
             muted

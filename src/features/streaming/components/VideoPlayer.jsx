@@ -4,6 +4,7 @@ import { GameSelectorButton } from '@/features/games/components/GameSelectorButt
 import { ApiMonitorView } from '@/features/games/components/ApiMonitorView'
 import { useGameVisuals } from '@/features/games/hooks/useGameVisuals'
 import { AdBannerCarousel } from '@/features/streaming/components/AdBannerCarousel'
+import { GamePanoBoard } from '@/features/streaming/components/GamePanoBoard'
 import { REVEAL_TOTAL_MS, ResultRevealOverlay } from '@/features/streaming/components/ResultRevealOverlay'
 import playClothImage from '@/assets/PAÑO -2 ajustado.png'
 
@@ -49,7 +50,11 @@ const buildFallbackTime = (baseDate, offsetIndex) => {
   return drawTimeFormat.format(fallback)
 }
 
-const DRIVE_FILE_ID_PATTERNS = [/\/file\/d\/([^/]+)/i, /[?&]id=([^&#]+)/i]
+const DRIVE_FILE_ID_PATTERNS = [
+  /\/file\/d\/([^/]+)/i,
+  /lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/i,
+  /[?&]id=([^&#]+)/i,
+]
 const DEFAULT_WINNER_MEDIA_DURATION_MS = 25000
 const WINNER_MEDIA_REPEAT_COUNT = 2
 const WINNER_MODAL_ANIMATION_MS = 360
@@ -1264,7 +1269,7 @@ export const VideoPlayer = ({
                                 key={`img-${itemKey}-${winnerImageSource}`}
                                 src={winnerImageSource}
                                 alt={item.name || `Ganador ${winnerNumberLabel}`}
-                                className="absolute inset-0 h-full w-full object-contain drop-shadow-[0_0_6px_rgba(245,197,66,0.9)] drop-shadow-[0_0_14px_rgba(245,197,66,0.55)]"
+                                className="absolute inset-0 h-full w-full object-contain drop-shadow-[0_0_5px_rgba(255,255,255,0.38)] drop-shadow-[0_0_10px_rgba(255,255,255,0.18)]"
                                 data-fallback-index="0"
                                 loading="lazy"
                                 onError={(event) => {
@@ -1455,11 +1460,9 @@ export const VideoPlayer = ({
           style={{ background: theme.sidebar, borderColor: theme.border }}
         >
           <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-0.5">
-            <img
-              src={gamePanoImage}
-              alt={`Paño de jugadas ${selectedGame?.name || 'Lotto Activo'}`}
-              className="block h-full w-full object-fill"
-              loading="lazy"
+            <GamePanoBoard
+              selectedGame={selectedGame}
+              resolveAnimalImageSources={resolveWinnerAnimalImageSources}
             />
           </div>
         </aside>
