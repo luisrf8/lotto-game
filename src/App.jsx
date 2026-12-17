@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { SingleGameView } from '@/features/games/components/SingleGameView'
+import { LandingPage } from '@/features/landing/components/LandingPage'
 import { useGameData } from '@/features/games/hooks/useGameData'
 import { useGameSync } from '@/features/games/hooks/useGameSync'
 import { SIMULTANEOUS, useGameStore } from '@/store/useGameStore'
@@ -11,6 +12,25 @@ function App() {
   const { games, currentGame, currentGameData, gameDataById, loadingByGame, pollingMeta } = useGameData()
   const { resultsByGame, syncMeta, winnerEvent } = useGameSync(games, gameDataById, pollingMeta)
   const setCurrentGame = useGameStore((state) => state.setCurrentGame)
+  const [pathname, setPathname] = useState(() =>
+    typeof window !== 'undefined' ? window.location.pathname : '/',
+  )
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setPathname(window.location.pathname || '/')
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  const navigateTo = (targetPath) => {
+    if (typeof window === 'undefined') return
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath)
+      setPathname(targetPath)
+    }
+  }
 
   const [viewport, setViewport] = useState(() => ({
     width: typeof window !== 'undefined' ? window.innerWidth : TV_STAGE_TARGET_WIDTH,
@@ -52,6 +72,18 @@ function App() {
         transformOrigin: 'top left',
       }
     : undefined
+
+  if (pathname.startsWith('/landing')) {
+    return (
+      <LandingPage
+        games={games}
+        resultsByGame={resultsByGame}
+        loadingByGame={loadingByGame}
+        syncMeta={syncMeta}
+        onNavigateTv={() => navigateTo('/')}
+      />
+    )
+  }
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-black">

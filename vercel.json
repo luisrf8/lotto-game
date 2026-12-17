@@ -3,6 +3,10 @@
     {
       "source": "/lotto-api/:path*",
       "destination": "https://lottoactivo.com/:path*"
+    },
+    {
+      "source": "/landing",
+      "destination": "/index.html"
     }
   ]
 }

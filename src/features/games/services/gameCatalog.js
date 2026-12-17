@@ -881,7 +881,7 @@ const resolveAnimalByNumber = (animalitos = [], number, digits = 2) => {
     return normalized
   }
 
-  const fetchOfficialApiResults = async (gameId, animalitos = [], digits = 2) => {
+  const fetchOfficialApiResults = async (gameId, animalitos = [], digits = 2, date = null) => {
     if (!LOTTO_ACTIVO_OFFICIAL_API.enabled) return null
 
     const gameConfig = OFFICIAL_API_BY_GAME[gameId]
@@ -891,6 +891,7 @@ const resolveAnimalByNumber = (animalitos = [], number, digits = 2) => {
       gameId,
       type: gameConfig.type,
       idgame: gameConfig.idgame,
+      date: date || undefined,
       animalitos,
       digits,
     })
@@ -1113,5 +1114,24 @@ const resolveAnimalByNumber = (animalitos = [], number, digits = 2) => {
       streamLabel: payload.streamLabel || game.streamLabel,
       lastResults: resolvedResults,
       apiDate: currentApiDate,
+    }
+  }
+
+  /**
+   * Consulta los resultados oficiales de un juego para una fecha específica (YYYY-MM-DD).
+   */
+  export const fetchGameResultsByDate = async (gameId, date) => {
+    const game = gameMap[gameId]
+    if (!game) return []
+
+    const payload = await loadBasePayload(game)
+    const animalitos = Array.isArray(payload.animalitos) ? payload.animalitos : []
+    const digits = game.assets?.animalitoDigits || 2
+
+    try {
+      const results = await fetchOfficialApiResults(game.id, animalitos, digits, date)
+      return Array.isArray(results) ? results : []
+    } catch {
+      return []
     }
   }
